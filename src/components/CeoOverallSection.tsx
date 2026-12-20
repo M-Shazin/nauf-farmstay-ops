@@ -59,6 +59,16 @@ function truncateLabel(text: string, maxLen = 15): string {
   return `${text.slice(0, maxLen - 1)}…`;
 }
 
+function hasResortActivity(row: CeoPropertyBreakdownRow): boolean {
+  return (
+    row.booking_count > 0 ||
+    row.customer_amount !== 0 ||
+    row.owner_amount !== 0 ||
+    row.extra_expense !== 0 ||
+    row.profit !== 0
+  );
+}
+
 export function CeoOverallSection({
   availableYears,
   selectedYear,
@@ -97,7 +107,7 @@ export function CeoOverallSection({
   const chartData = useMemo<ResortChartDatum[]>(() => {
     if (!data) return [];
     return data.properties
-      .filter((p) => p.booking_count > 0)
+      .filter(hasResortActivity)
       .map((p) => ({
         label: truncateLabel(p.property_name, 16),
         fullName: p.property_name,
@@ -110,7 +120,7 @@ export function CeoOverallSection({
   const visibleProperties = useMemo<CeoPropertyBreakdownRow[]>(() => {
     if (!data) return [];
     if (resortFilter === 'all') return data.properties;
-    return data.properties.filter((p) => p.booking_count > 0);
+    return data.properties.filter(hasResortActivity);
   }, [data, resortFilter]);
 
   const breakdownTotals = useMemo(() => {
@@ -625,7 +635,7 @@ export function CeoOverallSection({
                       </div>
 
                       <div className="flex shrink-0 flex-col items-end gap-1">
-                        {row.booking_count === 0 ? (
+                        {!hasResortActivity(row) ? (
                           <span
                             className="ops-pill"
                             style={{
@@ -656,7 +666,7 @@ export function CeoOverallSection({
                       </div>
                     </div>
 
-                    {row.booking_count > 0 && (
+                    {hasResortActivity(row) && (
                       <div
                         className="grid grid-cols-3 gap-2 border-t pt-2.5 text-[12px]"
                         style={{ borderColor: 'var(--color-moss)' }}
@@ -870,7 +880,7 @@ export function CeoOverallSection({
                             >
                               {row.owner_name ?? 'No owner'}
                             </div>
-                            {row.booking_count === 0 && (
+                            {!hasResortActivity(row) && (
                               <span
                                 className="ops-pill mt-1"
                                 style={{
@@ -888,17 +898,17 @@ export function CeoOverallSection({
                             )}
                           </td>
                           <td className="ops-tabular px-3 py-2.5 text-right whitespace-nowrap align-top">
-                            {row.booking_count === 0
+                            {!hasResortActivity(row)
                               ? '—'
                               : formatAed(row.customer_amount)}
                           </td>
                           <td className="ops-tabular px-3 py-2.5 text-right whitespace-nowrap align-top">
-                            {row.booking_count === 0
+                            {!hasResortActivity(row)
                               ? '—'
                               : formatAed(row.owner_amount)}
                           </td>
                           <td className="ops-tabular px-3 py-2.5 text-right whitespace-nowrap align-top">
-                            {row.booking_count === 0
+                            {!hasResortActivity(row)
                               ? '—'
                               : formatAed(row.extra_expense)}
                           </td>
@@ -911,7 +921,7 @@ export function CeoOverallSection({
                                   : 'var(--color-deep-rust)',
                             }}
                           >
-                            {row.booking_count === 0
+                            {!hasResortActivity(row)
                               ? '—'
                               : formatAed(row.profit)}
                           </td>

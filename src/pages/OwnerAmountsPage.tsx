@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronRight,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { fetchBookingById } from '../lib/bookings';
@@ -17,6 +19,7 @@ import {
   fetchOwnerAmountsDataset,
   releaseOwnerPrepaidDate,
 } from '../lib/ownerAmounts';
+import { matchesOwnerPropertySearch } from '../lib/ownerPropertySearch';
 import { useToast } from '../lib/toast';
 import type { UserRole } from '../types/auth';
 import type { BookingListItem } from '../types/bookings';
@@ -53,6 +56,7 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(
     null
   );
+  const [searchQuery, setSearchQuery] = useState('');
   const [showManageOwnersSheet, setShowManageOwnersSheet] = useState(false);
   const [editingBooking, setEditingBooking] = useState<BookingListItem | null>(
     null
@@ -98,6 +102,20 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
     () => buildOwnerAmountsViewModel(dataset),
     [dataset]
   );
+
+  const filteredPropertySummaries = useMemo(() => {
+    if (!searchQuery.trim()) return viewModel.propertySummaries;
+    return viewModel.propertySummaries.filter((summary) =>
+      matchesOwnerPropertySearch(
+        {
+          propertyName: summary.property.name,
+          propertyCode: summary.property.property_code,
+          ownerName: summary.ownerName,
+        },
+        searchQuery
+      )
+    );
+  }, [viewModel.propertySummaries, searchQuery]);
 
   const selectedPropertySummary = useMemo(() => {
     if (!selectedPropertyId) return null;
@@ -295,7 +313,7 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
       </header>
 
       <div className="px-4 space-y-4">
-        {/* Manage Owners Action Directly Above Property Cards */}
+        {/* Manage Owners Action Directly Above Search & Property Cards */}
         <button
           type="button"
           onClick={() => setShowManageOwnersSheet(true)}
@@ -305,6 +323,47 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
           <Users size={16} strokeWidth={2} aria-hidden="true" />
           Manage Owners
         </button>
+
+        {/* Search Properties by Farm Stay Name, Owner Name, or Code */}
+        <div className="relative">
+          <Search
+            size={17}
+            strokeWidth={2}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--color-graphite)' }}
+          />
+          <input
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            disabled={loading}
+            placeholder="Search farm stay, owner, or code..."
+            aria-label="Search properties by farm stay name, owner name, or code"
+            className="ops-input"
+            style={{
+              borderRadius: 'var(--radius-search)',
+              paddingLeft: '44px',
+              paddingRight: searchQuery.length > 0 ? '44px' : '16px',
+            }}
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear property search"
+              className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border-0 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-bone)',
+                color: 'var(--color-graphite)',
+              }}
+            >
+              <X size={15} strokeWidth={2} />
+            </button>
+          )}
+        </div>
 
         {/* Property Cards List */}
         {loading ? (
@@ -352,9 +411,33 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
               Properties from the catalog will appear here.
             </p>
           </div>
+        ) : filteredPropertySummaries.length === 0 ? (
+          <div className="ops-card py-8 text-center space-y-3">
+            <div className="space-y-1">
+              <p
+                className="text-[15px] font-semibold"
+                style={{ color: 'var(--color-charcoal)' }}
+              >
+                No matching properties
+              </p>
+              <p
+                className="text-[13px]"
+                style={{ color: 'var(--color-graphite)' }}
+              >
+                No farm stays or owners match “{searchQuery.trim()}”.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="ops-btn-secondary min-h-[40px] px-5 py-2 text-[13px]"
+            >
+              Clear search
+            </button>
+          </div>
         ) : (
           <div className="space-y-3">
-            {viewModel.propertySummaries.map((summary) => {
+            {filteredPropertySummaries.map((summary) => {
               const hasPending = summary.pendingCount > 0;
 
               return (

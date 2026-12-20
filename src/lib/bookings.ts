@@ -1,5 +1,6 @@
-import { supabase } from './supabase';
+import { fetchAllRows, supabase } from './supabase';
 import { normalizePhoneE164 } from './format';
+import { computeBookingPaymentSummary } from './payments';
 import {
   DEFAULT_BLOCK_FULL_DAY_BOUNDARY_TIME,
   DEFAULT_FULL_DAY_CHECK_IN_TIME,
@@ -154,8 +155,11 @@ function mapBookingRow(row: RawBookingRow): BookingListItem {
     );
 
   const customerAmount = Number(row.customer_amount) || 0;
-  const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
-  const pendingBalance = customerAmount - totalPaid;
+  const { totalPaid, pendingBalance } = computeBookingPaymentSummary({
+    status: row.status,
+    customer_amount: customerAmount,
+    payments,
+  });
   const numDays = Number(row.num_days) || 1;
   const fallbackCheckOutTime =
     numDays === 0.5
@@ -329,17 +333,22 @@ export async function fetchPropertyActiveBookings(
 }
 
 export async function fetchBookings(): Promise<BookingListItem[]> {
-  const { data, error } = await supabase
-    .from('bookings')
-    .select(BOOKING_SELECT)
-    .order('check_in_date', { ascending: false })
-    .order('created_at', { ascending: false });
+  const rows = await fetchAllRows<RawBookingRow>(
+    (from, to) =>
+      supabase
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .order('check_in_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{
+        data: RawBookingRow[] | null;
+        error: { message?: string } | null;
+      }>,
+    'Failed to load bookings.'
+  );
 
-  if (error) {
-    throw new Error(error.message || 'Failed to load bookings.');
-  }
-
-  return ((data ?? []) as unknown as RawBookingRow[]).map(mapBookingRow);
+  return rows.map(mapBookingRow);
 }
 
 export async function searchCustomers(

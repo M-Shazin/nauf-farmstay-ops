@@ -22,7 +22,8 @@ import type { CeoBookingProfitRow } from '../types/analytics';
 export type LedgerQuickFilter =
   | 'all'
   | 'missing_owner'
-  | 'confirmed';
+  | 'confirmed'
+  | 'cancelled';
 
 interface CeoIndividualResortsSectionProps {
   availableYears: number[];
@@ -110,6 +111,7 @@ export function CeoIndividualResortsSection({
   const filterCounts = useMemo(() => {
     let missingOwner = 0;
     let confirmed = 0;
+    let cancelled = 0;
 
     for (const row of rows) {
       if (row.status === 'confirmed') {
@@ -117,6 +119,8 @@ export function CeoIndividualResortsSection({
         if (row.owner_amount === null) {
           missingOwner += 1;
         }
+      } else if (row.status === 'cancelled') {
+        cancelled += 1;
       }
     }
 
@@ -124,6 +128,7 @@ export function CeoIndividualResortsSection({
       all: rows.length,
       missing_owner: missingOwner,
       confirmed,
+      cancelled,
     };
   }, [rows]);
 
@@ -144,6 +149,8 @@ export function CeoIndividualResortsSection({
         }
       } else if (quickFilter === 'confirmed') {
         if (row.status !== 'confirmed') return false;
+      } else if (quickFilter === 'cancelled') {
+        if (row.status !== 'cancelled') return false;
       }
 
       if (q) {
@@ -180,6 +187,9 @@ export function CeoIndividualResortsSection({
         } else if (row.total_profit !== null) {
           totalProfit += row.total_profit;
         }
+      } else if (row.status === 'cancelled' && row.total_profit !== null) {
+        totalCustomer += row.total_paid;
+        totalProfit += row.total_profit;
       }
     }
 
@@ -253,9 +263,14 @@ export function CeoIndividualResortsSection({
     ownerAmountInput.trim() !== '' &&
     Number.isFinite(parsedDraftOwnerAmount) &&
     parsedDraftOwnerAmount >= 0;
+  const effectiveDraftRevenue = editingRow
+    ? editingRow.status === 'cancelled'
+      ? editingRow.total_paid
+      : editingRow.customer_amount
+    : 0;
   const previewTotalProfit =
     editingRow && hasValidDraftAmount
-      ? editingRow.customer_amount -
+      ? effectiveDraftRevenue -
         parsedDraftOwnerAmount -
         editingRow.extra_expense
       : null;
@@ -381,6 +396,11 @@ export function CeoIndividualResortsSection({
                 id: 'confirmed',
                 label: 'Confirmed',
                 count: filterCounts.confirmed,
+              },
+              {
+                id: 'cancelled',
+                label: 'Cancelled',
+                count: filterCounts.cancelled,
               },
             ] as const
           ).map((pill) => {
@@ -603,14 +623,24 @@ export function CeoIndividualResortsSection({
                 >
                   <div>
                     <div style={{ color: 'var(--color-graphite)' }}>
-                      Final Amount
+                      {isCancelled ? 'Retained Amount' : 'Final Amount'}
                     </div>
                     <div
                       className="ops-tabular font-semibold"
                       style={{ color: 'var(--color-charcoal)' }}
                     >
-                      {formatAed(row.customer_amount)}
+                      {formatAed(
+                        isCancelled ? row.total_paid : row.customer_amount
+                      )}
                     </div>
+                    {isCancelled && row.customer_amount !== row.total_paid && (
+                      <div
+                        className="ops-tabular text-[11px]"
+                        style={{ color: 'var(--color-graphite)' }}
+                      >
+                        Orig: {formatAed(row.customer_amount)}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -665,29 +695,38 @@ export function CeoIndividualResortsSection({
                         >
                           {formatAed(row.owner_amount)}
                         </span>
+                      ) : isCancelled ? (
+                        <span
+                          className="ops-pill ops-tabular"
+                          style={{
+                            backgroundColor: 'var(--color-bone)',
+                            color: 'var(--color-graphite)',
+                            border: '1px solid var(--color-moss)',
+                          }}
+                        >
+                          AED 0 (None)
+                        </span>
                       ) : (
                         <span className="ops-pill ops-pill--peach">Missing</span>
                       )}
 
-                      {!isCancelled && (
-                        <button
-                          type="button"
-                          onClick={() => openOwnerAmountDrawer(row)}
-                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer"
-                          style={{
-                            borderRadius: 'var(--radius-pill)',
-                            backgroundColor:
-                              row.owner_amount === null
-                                ? 'var(--color-peach)'
-                                : 'var(--color-bone)',
-                            borderColor: 'var(--color-moss)',
-                            color: 'var(--color-charcoal)',
-                          }}
-                        >
-                          <Pencil size={11} strokeWidth={2} aria-hidden="true" />
-                          {row.owner_amount === null ? 'Set' : 'Edit'}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => openOwnerAmountDrawer(row)}
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer"
+                        style={{
+                          borderRadius: 'var(--radius-pill)',
+                          backgroundColor:
+                            !isCancelled && row.owner_amount === null
+                              ? 'var(--color-peach)'
+                              : 'var(--color-bone)',
+                          borderColor: 'var(--color-moss)',
+                          color: 'var(--color-charcoal)',
+                        }}
+                      >
+                        <Pencil size={11} strokeWidth={2} aria-hidden="true" />
+                        {row.owner_amount === null ? 'Set' : 'Edit'}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -697,7 +736,11 @@ export function CeoIndividualResortsSection({
                   className="flex items-center justify-between gap-2 rounded-[14px] px-3 py-2"
                   style={{
                     backgroundColor: isCancelled
-                      ? 'var(--color-terracotta)'
+                      ? row.total_profit === null
+                        ? 'var(--color-bone)'
+                        : row.total_profit >= 0
+                          ? 'var(--color-sage)'
+                          : 'var(--color-terracotta)'
                       : row.total_profit === null
                         ? 'var(--color-peach)'
                         : 'var(--color-sage)',
@@ -707,20 +750,30 @@ export function CeoIndividualResortsSection({
                     className="text-[12px] font-semibold"
                     style={{
                       color: isCancelled
-                        ? 'var(--color-deep-rust)'
+                        ? row.total_profit === null
+                          ? 'var(--color-graphite)'
+                          : row.total_profit >= 0
+                            ? 'var(--color-forest-ink)'
+                            : 'var(--color-deep-rust)'
                         : row.total_profit === null
                           ? 'var(--color-charcoal)'
                           : 'var(--color-forest-ink)',
                     }}
                   >
-                    Total Profit (Final − Owner − Expense)
+                    {isCancelled
+                      ? 'Cancellation Profit (Retained − Owner − Expense)'
+                      : 'Total Profit (Final − Owner − Expense)'}
                   </span>
 
                   <span
                     className="ops-tabular text-[14px] font-semibold"
                     style={{
                       color: isCancelled
-                        ? 'var(--color-deep-rust)'
+                        ? row.total_profit === null
+                          ? 'var(--color-graphite)'
+                          : row.total_profit >= 0
+                            ? 'var(--color-forest-ink)'
+                            : 'var(--color-deep-rust)'
                         : row.total_profit === null
                           ? 'var(--color-charcoal)'
                           : row.total_profit >= 0
@@ -729,7 +782,9 @@ export function CeoIndividualResortsSection({
                     }}
                   >
                     {isCancelled
-                      ? '— (Cancelled)'
+                      ? row.total_profit === null
+                        ? '— (No Income)'
+                        : formatAed(row.total_profit)
                       : row.total_profit === null
                         ? 'Needs Owner Amount'
                         : formatAed(row.total_profit)}
@@ -808,13 +863,19 @@ export function CeoIndividualResortsSection({
             >
               <div>
                 <div style={{ color: 'var(--color-graphite)' }}>
-                  Final Amount
+                  {editingRow.status === 'cancelled'
+                    ? 'Retained Amount'
+                    : 'Final Amount'}
                 </div>
                 <div
                   className="ops-tabular font-semibold"
                   style={{ color: 'var(--color-charcoal)' }}
                 >
-                  {formatAed(editingRow.customer_amount)}
+                  {formatAed(
+                    editingRow.status === 'cancelled'
+                      ? editingRow.total_paid
+                      : editingRow.customer_amount
+                  )}
                 </div>
               </div>
               <div>

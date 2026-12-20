@@ -1,5 +1,5 @@
 export type BookingStatus = 'pending' | 'confirmed' | 'cancelled';
-export type PaymentType = 'advance' | 'normal';
+export type PaymentType = 'advance' | 'normal' | 'refund';
 export type PaymentMedium = 'cash' | 'bank_transfer';
 export type BookingFilter =
   | 'all'
@@ -13,9 +13,13 @@ export type PaymentStatusFilter = 'all' | 'pending_balance' | 'fully_paid';
 export type BookingSortBy =
   | 'check_in_desc'
   | 'check_in_asc'
+  | 'booking_code_desc'
+  | 'booking_code_asc'
+  | 'amount_desc'
+  | 'amount_asc'
   | 'upcoming'
   | 'pending_balance_desc'
-  | 'amount_desc';
+  | 'pending_balance_asc';
 
 export interface DayTypeSummary {
   id: string;

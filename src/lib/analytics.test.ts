@@ -331,3 +331,51 @@ test('RPC normalizers safely coerce numeric strings and preserve nulls', () => {
   assert.equal(rows[0].resort_profit, null);
   assert.equal(rows[0].total_profit, null);
 });
+
+test('buildCeoBookingsCsv and normalizeBookingProfitRows handle active cancelled bookings with retained income and negative profit', () => {
+  const normalized = normalizeBookingProfitRows([
+    {
+      id: 'bk-cancel-1',
+      booking_code: '1533/26',
+      status: 'cancelled',
+      num_days: '1',
+      customer_amount: '500',
+      advance_paid: '500',
+      total_paid: '500',
+      pending_balance: '0',
+      extra_expense: '0',
+      owner_amount: '1000',
+      resort_profit: '-500',
+      total_profit: '-500',
+    },
+    {
+      id: 'bk-cancel-2',
+      booking_code: '1819/26',
+      status: 'cancelled',
+      num_days: '1',
+      customer_amount: '250',
+      advance_paid: '250',
+      total_paid: '250',
+      pending_balance: '0',
+      extra_expense: '0',
+      owner_amount: null,
+      resort_profit: '250',
+      total_profit: '250',
+    },
+  ]);
+
+  assert.equal(normalized[0].total_paid, 500);
+  assert.equal(normalized[0].pending_balance, 0);
+  assert.equal(normalized[0].owner_amount, 1000);
+  assert.equal(normalized[0].total_profit, -500);
+
+  assert.equal(normalized[1].owner_amount, null);
+  assert.equal(normalized[1].resort_profit, 250);
+  assert.equal(normalized[1].total_profit, 250);
+
+  const csv = buildCeoBookingsCsv(normalized);
+  assert.ok(csv.includes('1533/26'));
+  assert.ok(csv.includes(',1000,-500,-500'));
+  assert.ok(csv.includes('1819/26'));
+  assert.ok(csv.includes(',,250,250'));
+});

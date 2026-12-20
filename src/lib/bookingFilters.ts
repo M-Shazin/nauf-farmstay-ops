@@ -55,11 +55,35 @@ export const BOOKING_SORT_OPTIONS: Array<{
   label: string;
 }> = [
   { id: 'check_in_desc', label: 'Check-in: Newest first' },
-  { id: 'upcoming', label: 'Upcoming soonest' },
   { id: 'check_in_asc', label: 'Check-in: Oldest first' },
-  { id: 'pending_balance_desc', label: 'Highest pending balance' },
-  { id: 'amount_desc', label: 'Highest amount' },
+  { id: 'booking_code_desc', label: 'Booking #: High to Low' },
+  { id: 'booking_code_asc', label: 'Booking #: Low to High' },
+  { id: 'amount_desc', label: 'Amount: High to Low' },
+  { id: 'amount_asc', label: 'Amount: Low to High' },
+  { id: 'upcoming', label: 'Upcoming soonest' },
+  { id: 'pending_balance_desc', label: 'Pending balance: High to Low' },
+  { id: 'pending_balance_asc', label: 'Pending balance: Low to High' },
 ];
+
+/**
+ * Extracts the leading continuous integer sequence from a booking code (e.g. "1980/27" -> 1980).
+ * Falls back to null if the code does not start with digits.
+ */
+export function parseBookingCodeSequence(code: string): number | null {
+  const match = /^(\d+)/.exec(code.trim());
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isSafeInteger(num) ? num : null;
+}
+
+function compareBookingCodes(aCode: string, bCode: string): number {
+  const aSeq = parseBookingCodeSequence(aCode);
+  const bSeq = parseBookingCodeSequence(bCode);
+  if (aSeq !== null && bSeq !== null && aSeq !== bSeq) {
+    return aSeq - bSeq;
+  }
+  return aCode.localeCompare(bCode, undefined, { numeric: true });
+}
 
 function toLocalIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -232,9 +256,35 @@ export function filterAndSortBookings(
         if (bBal !== aBal) return bBal - aBal;
         return b.check_in_date.localeCompare(a.check_in_date);
       }
+      case 'pending_balance_asc': {
+        const aBal =
+          a.status === 'cancelled'
+            ? Number.POSITIVE_INFINITY
+            : a.pending_balance;
+        const bBal =
+          b.status === 'cancelled'
+            ? Number.POSITIVE_INFINITY
+            : b.pending_balance;
+        if (aBal !== bBal) return aBal - bBal;
+        return b.check_in_date.localeCompare(a.check_in_date);
+      }
+      case 'booking_code_desc': {
+        const cmp = compareBookingCodes(b.booking_code, a.booking_code);
+        return cmp !== 0 ? cmp : b.check_in_date.localeCompare(a.check_in_date);
+      }
+      case 'booking_code_asc': {
+        const cmp = compareBookingCodes(a.booking_code, b.booking_code);
+        return cmp !== 0 ? cmp : a.check_in_date.localeCompare(b.check_in_date);
+      }
       case 'amount_desc': {
         if (b.customer_amount !== a.customer_amount) {
           return b.customer_amount - a.customer_amount;
+        }
+        return b.check_in_date.localeCompare(a.check_in_date);
+      }
+      case 'amount_asc': {
+        if (a.customer_amount !== b.customer_amount) {
+          return a.customer_amount - b.customer_amount;
         }
         return b.check_in_date.localeCompare(a.check_in_date);
       }

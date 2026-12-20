@@ -75,6 +75,7 @@ export interface OwnerPendingBooking {
   created_at: string;
   owner_amount: number | null;
   customer_amount: number;
+  total_paid?: number;
   prepaid_covered_amount?: number;
   prepaid_covered_dates?: string[];
 }
@@ -116,6 +117,7 @@ export interface OwnerAmountsDataset {
     status: BookingStatus;
     created_at: string;
     customer_amount: number;
+    total_paid?: number;
   }>;
   payouts: OwnerPayoutRecord[];
   transfers: OwnerTransferRecord[];

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Check, Plus, Users, X } from 'lucide-react';
+import { Check, Plus, Search, Users, X } from 'lucide-react';
+import { matchesOwnerPropertySearch } from '../lib/ownerPropertySearch';
 import { OpsSelect } from './OpsSelect';
 import { FullScreenSheet } from './ViewportSheet';
 import type { PropertyOption } from '../types/bookings';
@@ -47,6 +48,15 @@ export function ManageOwnersSheet({
     string | null
   >(null);
   const [inlineOwnerName, setInlineOwnerName] = useState('');
+  const [propertySearchQuery, setPropertySearchQuery] = useState('');
+
+  const ownerById = useMemo(() => {
+    const map = new Map<string, OwnerRecord>();
+    for (const owner of owners) {
+      map.set(owner.id, owner);
+    }
+    return map;
+  }, [owners]);
 
   const internalByPropertyId = useMemo(() => {
     const map = new Map<string, PropertyInternalOwnerRecord>();
@@ -55,6 +65,25 @@ export function ManageOwnersSheet({
     }
     return map;
   }, [propertyInternals]);
+
+  const filteredProperties = useMemo(() => {
+    if (!propertySearchQuery.trim()) return properties;
+    return properties.filter((property) => {
+      const internal = internalByPropertyId.get(property.id);
+      const ownerId = internal?.owner_id ?? null;
+      const resolvedOwner = ownerId ? ownerById.get(ownerId) : null;
+      const ownerName =
+        resolvedOwner?.name ?? (internal?.owner_name?.trim() || null);
+      return matchesOwnerPropertySearch(
+        {
+          propertyName: property.name,
+          propertyCode: property.property_code,
+          ownerName,
+        },
+        propertySearchQuery
+      );
+    });
+  }, [properties, internalByPropertyId, ownerById, propertySearchQuery]);
 
   const ownerPropertyCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -344,7 +373,72 @@ export function ManageOwnersSheet({
               Assign Properties
             </h3>
 
-            {properties.map((property) => {
+            {/* Search Assign Properties by Farm Stay Name, Owner Name, or Code */}
+            <div className="relative">
+              <Search
+                size={17}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--color-graphite)' }}
+              />
+              <input
+                type="text"
+                inputMode="search"
+                enterKeyHint="search"
+                value={propertySearchQuery}
+                onChange={(e) => setPropertySearchQuery(e.target.value)}
+                placeholder="Search farm stay, owner, or code..."
+                aria-label="Search properties by farm stay name, owner name, or code"
+                className="ops-input"
+                style={{
+                  borderRadius: 'var(--radius-search)',
+                  paddingLeft: '44px',
+                  paddingRight: propertySearchQuery.length > 0 ? '44px' : '16px',
+                }}
+              />
+              {propertySearchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPropertySearchQuery('')}
+                  aria-label="Clear property search"
+                  className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border-0 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bone)',
+                    color: 'var(--color-graphite)',
+                  }}
+                >
+                  <X size={15} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+
+            {filteredProperties.length === 0 && propertySearchQuery.trim() ? (
+              <div className="ops-card py-8 text-center space-y-3">
+                <div className="space-y-1">
+                  <p
+                    className="text-[15px] font-semibold"
+                    style={{ color: 'var(--color-charcoal)' }}
+                  >
+                    No matching properties
+                  </p>
+                  <p
+                    className="text-[13px]"
+                    style={{ color: 'var(--color-graphite)' }}
+                  >
+                    No farm stays or owners match “{propertySearchQuery.trim()}”.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPropertySearchQuery('')}
+                  className="ops-btn-secondary min-h-[40px] px-5 py-2 text-[13px]"
+                >
+                  Clear search
+                </button>
+              </div>
+            ) : (
+              filteredProperties.map((property) => {
               const internal = internalByPropertyId.get(property.id);
               const assignedOwnerId = internal?.owner_id ?? '';
               const propertyCode = property.property_code?.trim().toUpperCase() || '';
@@ -480,7 +574,8 @@ export function ManageOwnersSheet({
                   )}
                 </div>
               );
-            })}
+            })
+            )}
           </section>
         </div>
       </div>

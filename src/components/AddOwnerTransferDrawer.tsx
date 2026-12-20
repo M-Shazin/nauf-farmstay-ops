@@ -1126,6 +1126,11 @@ export function AddOwnerTransferDrawer({
                               >
                                 #{booking.booking_code}
                               </span>
+                              {booking.status === 'cancelled' && (
+                                <span className="ops-pill ops-pill--terracotta">
+                                  Cancelled
+                                </span>
+                              )}
                               {booking.num_days === 0.5 && (
                                 <span className="ops-pill ops-pill--sky">
                                   Half-Day
@@ -1168,8 +1173,15 @@ export function AddOwnerTransferDrawer({
                                 : ''}
                               {' · '}
                               {formatDaysLabel(booking.num_days)}
-                              {' · Customer: '}
-                              {formatAed(booking.customer_amount)}
+                              {booking.status === 'cancelled'
+                                ? ' · Retained: '
+                                : ' · Customer: '}
+                              {formatAed(
+                                booking.status === 'cancelled'
+                                  ? (booking.total_paid ??
+                                      booking.customer_amount)
+                                  : booking.customer_amount
+                              )}
                             </p>
                           </div>
                         </button>

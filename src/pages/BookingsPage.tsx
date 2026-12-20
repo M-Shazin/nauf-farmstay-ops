@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
   CheckSquare,
   Plus,
   RefreshCw,
@@ -36,6 +37,7 @@ import type { UserRole } from '../types/auth';
 import { BookingCard } from '../components/BookingCard';
 import { BookingFilterSheet } from '../components/BookingFilterSheet';
 import { BookingFormSheet } from '../components/BookingFormSheet';
+import { BookingsSortSheet } from '../components/BookingsSortSheet';
 import { BulkEditBookingsSheet } from '../components/BulkEditBookingsSheet';
 
 interface BookingsPageProps {
@@ -64,6 +66,7 @@ export function BookingsPage({ role }: BookingsPageProps) {
     DEFAULT_BOOKING_FILTERS
   );
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [sortSheetOpen, setSortSheetOpen] = useState(false);
 
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedBookingIds, setSelectedBookingIds] = useState<string[]>([]);
@@ -213,9 +216,10 @@ export function BookingsPage({ role }: BookingsPageProps) {
     const nonCancelled = filteredBookings.filter(
       (b) => b.status !== 'cancelled'
     );
-    const source =
-      nonCancelled.length > 0 ? nonCancelled : filteredBookings;
-    return source.reduce((sum, b) => sum + b.customer_amount, 0);
+    if (nonCancelled.length > 0) {
+      return nonCancelled.reduce((sum, b) => sum + b.customer_amount, 0);
+    }
+    return filteredBookings.reduce((sum, b) => sum + b.total_paid, 0);
   }, [filteredBookings, showSummaryTotal]);
 
   function handleOpenNew() {
@@ -646,25 +650,66 @@ export function BookingsPage({ role }: BookingsPageProps) {
           </div>
 
           {!selectionMode && (
-            <button
-              type="button"
-              onClick={handleToggleSelectionMode}
-              disabled={loading || filteredBookings.length === 0}
-              className="ops-pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 min-h-[36px] text-[12px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{
-                backgroundColor: 'var(--color-bone)',
-                borderColor: 'var(--color-moss)',
-                color: 'var(--color-charcoal)',
-              }}
-            >
-              <CheckSquare
-                size={14}
-                strokeWidth={2}
-                style={{ color: 'var(--color-forest-ink)' }}
-                aria-hidden="true"
-              />
-              Select
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSortSheetOpen(true)}
+                disabled={loading || bookings.length === 0}
+                aria-label={
+                  filters.sortBy !== DEFAULT_BOOKING_FILTERS.sortBy
+                    ? 'Open sort options (custom sort active)'
+                    : 'Open sort options'
+                }
+                className="ops-pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 min-h-[36px] text-[12px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor:
+                    filters.sortBy !== DEFAULT_BOOKING_FILTERS.sortBy
+                      ? 'var(--color-forest-ink)'
+                      : 'var(--color-bone)',
+                  borderColor:
+                    filters.sortBy !== DEFAULT_BOOKING_FILTERS.sortBy
+                      ? 'var(--color-forest-ink)'
+                      : 'var(--color-moss)',
+                  color:
+                    filters.sortBy !== DEFAULT_BOOKING_FILTERS.sortBy
+                      ? 'var(--color-bone)'
+                      : 'var(--color-charcoal)',
+                }}
+              >
+                <ArrowUpDown
+                  size={14}
+                  strokeWidth={2}
+                  style={{
+                    color:
+                      filters.sortBy !== DEFAULT_BOOKING_FILTERS.sortBy
+                        ? 'var(--color-vivid-lime)'
+                        : 'var(--color-forest-ink)',
+                  }}
+                  aria-hidden="true"
+                />
+                Sort
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleSelectionMode}
+                disabled={loading || filteredBookings.length === 0}
+                className="ops-pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 min-h-[36px] text-[12px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: 'var(--color-bone)',
+                  borderColor: 'var(--color-moss)',
+                  color: 'var(--color-charcoal)',
+                }}
+              >
+                <CheckSquare
+                  size={14}
+                  strokeWidth={2}
+                  style={{ color: 'var(--color-forest-ink)' }}
+                  aria-hidden="true"
+                />
+                Select
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -811,6 +856,14 @@ export function BookingsPage({ role }: BookingsPageProps) {
             </button>
           </div>
         </div>
+      )}
+
+      {sortSheetOpen && (
+        <BookingsSortSheet
+          value={filters.sortBy}
+          onSelect={(sortBy) => setFilters((prev) => ({ ...prev, sortBy }))}
+          onClose={() => setSortSheetOpen(false)}
+        />
       )}
 
       {filterSheetOpen && (

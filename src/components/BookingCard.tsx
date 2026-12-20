@@ -233,8 +233,17 @@ export function BookingCard({
           <p
             className="ops-tabular text-[12px] font-medium leading-tight"
             style={{
-              color:
-                isCancelled || isPending
+              color: isCancelled
+                ? booking.total_paid > 0
+                  ? 'var(--color-forest-ink)'
+                  : booking.total_paid < 0
+                    ? 'var(--color-deep-rust)'
+                    : booking.payments.some(
+                          (p) => p.payment_type === 'refund' || p.amount < 0
+                        )
+                      ? 'var(--color-graphite)'
+                      : 'var(--color-deep-rust)'
+                : isPending
                   ? 'var(--color-deep-rust)'
                   : isFullyPaid
                     ? 'var(--color-forest-ink)'
@@ -242,7 +251,15 @@ export function BookingCard({
             }}
           >
             {isCancelled
-              ? 'Booking cancelled'
+              ? booking.total_paid > 0
+                ? `Retained: ${formatAed(booking.total_paid)}`
+                : booking.total_paid < 0
+                  ? `Net: ${formatAed(booking.total_paid)}`
+                  : booking.payments.some(
+                        (p) => p.payment_type === 'refund' || p.amount < 0
+                      )
+                    ? 'Refunded · AED 0'
+                    : 'Booking cancelled'
               : isPending
                 ? 'No advance paid'
                 : isFullyPaid

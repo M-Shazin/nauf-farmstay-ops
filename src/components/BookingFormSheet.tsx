@@ -54,6 +54,7 @@ import {
 } from '../lib/bookings';
 import { searchGoogleContacts, syncGoogleContact } from '../lib/googleContacts';
 import { parseLegacyContactName } from '../lib/legacyContactParser';
+import { computeBookingPaymentSummary } from '../lib/payments';
 import { useToast } from '../lib/toast';
 import type { GoogleContactResult } from '../types/googleContacts';
 import type {
@@ -1069,15 +1070,23 @@ export function BookingFormSheet({
     if (!booking) return;
 
     const updatedPayments = [...booking.payments, newPayment];
-    const totalPaid = updatedPayments.reduce((sum, p) => sum + p.amount, 0);
+    const isPositivePayment =
+      newPayment.amount > 0 && newPayment.payment_type !== 'refund';
     const nextStatus: BookingStatus =
-      booking.status === 'pending' ? 'confirmed' : booking.status;
+      booking.status === 'pending' && isPositivePayment
+        ? 'confirmed'
+        : booking.status;
+    const summary = computeBookingPaymentSummary({
+      status: nextStatus,
+      customer_amount: booking.customer_amount,
+      payments: updatedPayments,
+    });
     const updatedBooking: BookingListItem = {
       ...booking,
       status: nextStatus,
       payments: updatedPayments,
-      total_paid: totalPaid,
-      pending_balance: booking.customer_amount - totalPaid,
+      total_paid: summary.totalPaid,
+      pending_balance: summary.pendingBalance,
     };
 
     if (nextStatus !== status) {
@@ -1088,11 +1097,19 @@ export function BookingFormSheet({
     reloadAvailability();
   }
 
-  const totalPaid = booking?.total_paid ?? 0;
-  const effectiveCustomerAmount = booking
-    ? booking.customer_amount
-    : Number(customerAmount) || 0;
-  const pendingBalance = effectiveCustomerAmount - totalPaid;
+  const paymentSummary = booking
+    ? computeBookingPaymentSummary({
+        status: booking.status,
+        customer_amount: booking.customer_amount,
+        payments: booking.payments,
+      })
+    : computeBookingPaymentSummary({
+        status,
+        customer_amount: Number(customerAmount) || 0,
+        payments: [],
+      });
+  const totalPaid = paymentSummary.totalPaid;
+  const pendingBalance = paymentSummary.pendingBalance;
   const isPaidInFull = pendingBalance <= 0;
 
   return (
@@ -2340,6 +2357,7 @@ export function BookingFormSheet({
 
             {/* CEO-Only Owner Amount & Live Profit Card (NEVER rendered or queried for staff) */}
             {isCeo && (() => {
+              const isCancelledStatus = status === 'cancelled';
               const parsedCust = Number(customerAmount) || 0;
               const parsedExp = Number(extraExpense) || 0;
               const trimmedOwner = ownerAmountInput.trim();
@@ -2349,8 +2367,9 @@ export function BookingFormSheet({
                 Number(trimmedOwner) >= 0
                   ? Number(trimmedOwner)
                   : null;
-              const liveNetProfit =
-                parsedOwner !== null
+              const liveNetProfit = isCancelledStatus
+                ? totalPaid - (parsedOwner ?? 0) - parsedExp
+                : parsedOwner !== null
                   ? parsedCust - parsedOwner - parsedExp
                   : null;
               const ownerAmountChanged =
@@ -2414,7 +2433,11 @@ export function BookingFormSheet({
                           setOwnerAmountError(null);
                         }}
                         placeholder={
-                          loadingOwnerAmount ? 'Loading...' : 'Enter owner payout'
+                          loadingOwnerAmount
+                            ? 'Loading...'
+                            : isCancelledStatus
+                              ? '0 (optional on cancelled)'
+                              : 'Enter owner payout'
                         }
                         disabled={loadingOwnerAmount || savingOwnerAmount}
                         className="ops-input ops-tabular flex-1"
@@ -2440,6 +2463,14 @@ export function BookingFormSheet({
                         </button>
                       )}
                     </div>
+                    {isCancelledStatus && (
+                      <p
+                        className="mt-1.5 text-[11px]"
+                        style={{ color: 'var(--color-bone)', opacity: 0.78 }}
+                      >
+                        Owner amount is optional on cancelled bookings (AED 0 if not owed).
+                      </p>
+                    )}
                   </div>
 
                   <div
@@ -2451,7 +2482,7 @@ export function BookingFormSheet({
                         className="text-[12px] font-semibold uppercase tracking-wide"
                         style={{ opacity: 0.85 }}
                       >
-                        Net Profit
+                        {isCancelledStatus ? 'Net Cancellation Profit' : 'Net Profit'}
                       </span>
                       <span
                         className="ops-kpi-figure ops-tabular"
@@ -2467,9 +2498,11 @@ export function BookingFormSheet({
                       className="ops-tabular text-[12px]"
                       style={{ opacity: 0.85 }}
                     >
-                      {liveNetProfit !== null
-                        ? `${formatAed(parsedCust)} − ${formatAed(parsedOwner ?? 0)} − ${formatAed(parsedExp)}`
-                        : 'Enter owner amount to preview net profit'}
+                      {isCancelledStatus
+                        ? `Retained ${formatAed(totalPaid)} − ${formatAed(parsedOwner ?? 0)} − ${formatAed(parsedExp)}`
+                        : liveNetProfit !== null
+                          ? `${formatAed(parsedCust)} − ${formatAed(parsedOwner ?? 0)} − ${formatAed(parsedExp)}`
+                          : 'Enter owner amount to preview net profit'}
                     </p>
                   </div>
                 </div>
@@ -2543,58 +2576,122 @@ export function BookingFormSheet({
               </div>
             ) : (
               <>
-                {/* Pinned Payment Summary Tile: Peach when balance > 0, Sage when 0 */}
-                <div
-                  className="ops-animate-fade-in rounded-[20px] border p-4 space-y-3 transition-colors duration-250"
-                  style={{
-                    backgroundColor: isPaidInFull
-                      ? 'var(--color-sage)'
-                      : 'var(--color-peach)',
-                    borderColor: 'var(--color-moss)',
-                    color: isPaidInFull
-                      ? 'var(--color-forest-ink)'
-                      : 'var(--color-charcoal)',
-                  }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[12px] font-semibold uppercase tracking-wide">
-                      Pending Balance
-                    </span>
-                    <span className="ops-kpi-figure">
-                      {formatAed(Math.max(0, pendingBalance))}
-                    </span>
-                  </div>
-
-                  <hr
-                    className="border-0 h-px m-0"
-                    style={{ backgroundColor: 'var(--color-moss)' }}
-                  />
-
-                  <div className="grid grid-cols-2 gap-3 text-[13px]">
-                    <div>
-                      <span
-                        className="block text-[11px] font-semibold"
-                        style={{ opacity: 0.8 }}
-                      >
-                        Customer Amount
+                {/* Pinned Payment Summary Tile */}
+                {booking.status === 'cancelled' ? (
+                  <div
+                    className="ops-animate-fade-in rounded-[20px] border p-4 space-y-3 transition-colors duration-250"
+                    style={{
+                      backgroundColor:
+                        paymentSummary.totalPaid < 0
+                          ? 'var(--color-terracotta)'
+                          : paymentSummary.totalPaid > 0
+                            ? 'var(--color-peach)'
+                            : 'var(--color-bone)',
+                      borderColor: 'var(--color-moss)',
+                      color:
+                        paymentSummary.totalPaid < 0
+                          ? 'var(--color-deep-rust)'
+                          : 'var(--color-charcoal)',
+                    }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[12px] font-semibold uppercase tracking-wide">
+                        {paymentSummary.totalPaid > 0
+                          ? 'Retained Amount'
+                          : paymentSummary.totalPaid < 0
+                            ? 'Net Refunded'
+                            : paymentSummary.hasRefunds
+                              ? 'Fully Refunded'
+                              : 'Cancelled · No Payments'}
                       </span>
-                      <span className="ops-tabular font-semibold">
-                        {formatAed(booking.customer_amount)}
+                      <span className="ops-kpi-figure ops-tabular">
+                        {formatAed(paymentSummary.totalPaid)}
                       </span>
                     </div>
-                    <div className="text-right">
-                      <span
-                        className="block text-[11px] font-semibold"
-                        style={{ opacity: 0.8 }}
-                      >
-                        Total Paid
-                      </span>
-                      <span className="ops-tabular font-semibold">
-                        {formatAed(totalPaid)}
-                      </span>
+
+                    <hr
+                      className="border-0 h-px m-0"
+                      style={{ backgroundColor: 'var(--color-moss)' }}
+                    />
+
+                    <div className="grid grid-cols-2 gap-3 text-[13px]">
+                      <div>
+                        <span
+                          className="block text-[11px] font-semibold"
+                          style={{ opacity: 0.8 }}
+                        >
+                          Collected
+                        </span>
+                        <span className="ops-tabular font-semibold">
+                          {formatAed(paymentSummary.totalCollected)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span
+                          className="block text-[11px] font-semibold"
+                          style={{ opacity: 0.8 }}
+                        >
+                          Refunded
+                        </span>
+                        <span className="ops-tabular font-semibold">
+                          {formatAed(paymentSummary.totalRefunded)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div
+                    className="ops-animate-fade-in rounded-[20px] border p-4 space-y-3 transition-colors duration-250"
+                    style={{
+                      backgroundColor: isPaidInFull
+                        ? 'var(--color-sage)'
+                        : 'var(--color-peach)',
+                      borderColor: 'var(--color-moss)',
+                      color: isPaidInFull
+                        ? 'var(--color-forest-ink)'
+                        : 'var(--color-charcoal)',
+                    }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[12px] font-semibold uppercase tracking-wide">
+                        Pending Balance
+                      </span>
+                      <span className="ops-kpi-figure ops-tabular">
+                        {formatAed(Math.max(0, pendingBalance))}
+                      </span>
+                    </div>
+
+                    <hr
+                      className="border-0 h-px m-0"
+                      style={{ backgroundColor: 'var(--color-moss)' }}
+                    />
+
+                    <div className="grid grid-cols-2 gap-3 text-[13px]">
+                      <div>
+                        <span
+                          className="block text-[11px] font-semibold"
+                          style={{ opacity: 0.8 }}
+                        >
+                          Customer Amount
+                        </span>
+                        <span className="ops-tabular font-semibold">
+                          {formatAed(booking.customer_amount)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span
+                          className="block text-[11px] font-semibold"
+                          style={{ opacity: 0.8 }}
+                        >
+                          Total Paid
+                        </span>
+                        <span className="ops-tabular font-semibold">
+                          {formatAed(totalPaid)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -2607,7 +2704,9 @@ export function BookingFormSheet({
                     style={{ color: 'var(--color-vivid-lime)' }}
                     aria-hidden="true"
                   />
-                  Add Payment
+                  {booking.status === 'cancelled'
+                    ? 'Record Refund / Payment'
+                    : 'Add Payment'}
                 </button>
 
                 {/* Chronological Payments List */}
@@ -2630,59 +2729,73 @@ export function BookingFormSheet({
                     </div>
                   ) : (
                     <div className="ops-card p-0 overflow-hidden divide-y">
-                      {booking.payments.map((payment) => (
-                        <div
-                          key={payment.id}
-                          className="p-4 space-y-2"
-                          style={{ borderColor: 'var(--color-moss)' }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className="ops-tabular text-[16px] font-semibold"
-                              style={{ color: 'var(--color-charcoal)' }}
-                            >
-                              {formatAed(payment.amount)}
-                            </span>
+                      {booking.payments.map((payment) => {
+                        const isRefund =
+                          payment.payment_type === 'refund' ||
+                          payment.amount < 0;
 
-                            <div className="flex items-center gap-1.5">
+                        return (
+                          <div
+                            key={payment.id}
+                            className="p-4 space-y-2"
+                            style={{ borderColor: 'var(--color-moss)' }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
                               <span
-                                className={
-                                  payment.payment_type === 'advance'
-                                    ? 'ops-pill ops-pill--peach'
-                                    : 'ops-pill ops-pill--sage'
-                                }
+                                className="ops-tabular text-[16px] font-semibold"
+                                style={{
+                                  color: isRefund
+                                    ? 'var(--color-deep-rust)'
+                                    : 'var(--color-charcoal)',
+                                }}
                               >
-                                {payment.payment_type === 'advance'
-                                  ? 'Advance'
-                                  : 'Normal'}
+                                {formatAed(payment.amount)}
                               </span>
-                              <span
-                                className={
-                                  payment.payment_medium === 'bank_transfer'
-                                    ? 'ops-pill ops-pill--sky'
-                                    : 'ops-pill ops-pill--sage'
-                                }
-                              >
-                                {payment.payment_medium === 'bank_transfer'
-                                  ? payment.bank_account || 'Bank Transfer'
-                                  : 'Cash'}
+
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={
+                                    isRefund
+                                      ? 'ops-pill ops-pill--terracotta'
+                                      : payment.payment_type === 'advance'
+                                        ? 'ops-pill ops-pill--peach'
+                                        : 'ops-pill ops-pill--sage'
+                                  }
+                                >
+                                  {isRefund
+                                    ? 'Refund'
+                                    : payment.payment_type === 'advance'
+                                      ? 'Advance'
+                                      : 'Normal'}
+                                </span>
+                                <span
+                                  className={
+                                    payment.payment_medium === 'bank_transfer'
+                                      ? 'ops-pill ops-pill--sky'
+                                      : 'ops-pill ops-pill--sage'
+                                  }
+                                >
+                                  {payment.payment_medium === 'bank_transfer'
+                                    ? payment.bank_account || 'Bank Transfer'
+                                    : 'Cash'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div
+                              className="flex items-center justify-between gap-2 text-[12px] font-medium"
+                              style={{ color: 'var(--color-graphite)' }}
+                            >
+                              <span className="ops-tabular">
+                                {formatPaymentTimestamp(payment.paid_at)}
+                              </span>
+                              <span>
+                                {payment.recorded_by_name || 'Operations Staff'}
                               </span>
                             </div>
                           </div>
-
-                          <div
-                            className="flex items-center justify-between gap-2 text-[12px] font-medium"
-                            style={{ color: 'var(--color-graphite)' }}
-                          >
-                            <span className="ops-tabular">
-                              {formatPaymentTimestamp(payment.paid_at)}
-                            </span>
-                            <span>
-                              {payment.recorded_by_name || 'Operations Staff'}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -2753,6 +2866,8 @@ export function BookingFormSheet({
           bookingId={booking.id}
           bookingCode={booking.booking_code}
           pendingBalance={pendingBalance}
+          bookingStatus={booking.status}
+          totalPaid={paymentSummary.totalPaid}
           recordedBy={currentUserId}
           onClose={() => setShowAddPaymentDrawer(false)}
           onSavePayment={handleAddPayment}

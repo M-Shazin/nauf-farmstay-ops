@@ -499,6 +499,11 @@ export function PropertyOwnerDetailView({
                         >
                           #{booking.booking_code}
                         </span>
+                        {booking.status === 'cancelled' && (
+                          <span className="ops-pill ops-pill--terracotta">
+                            Cancelled
+                          </span>
+                        )}
                         {booking.num_days === 0.5 && (
                           <span className="ops-pill ops-pill--sky">
                             Half-Day
@@ -551,7 +556,9 @@ export function PropertyOwnerDetailView({
                         className="ops-tabular text-[13px] font-medium"
                         style={{ color: 'var(--color-charcoal)' }}
                       >
-                        Customer: {formatAed(booking.customer_amount)}
+                        {booking.status === 'cancelled'
+                          ? `Retained: ${formatAed(booking.total_paid ?? booking.customer_amount)}`
+                          : `Customer: ${formatAed(booking.customer_amount)}`}
                       </p>
                     </div>
                   </div>
@@ -694,10 +701,13 @@ export function PropertyOwnerDetailView({
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {visibleBookings.map((link) => {
+                          const linkedBooking = bookingById.get(link.booking_id);
                           const checkInDate =
                             link.check_in_date ??
-                            bookingById.get(link.booking_id)?.check_in_date ??
+                            linkedBooking?.check_in_date ??
                             null;
+                          const isCancelledLink =
+                            linkedBooking?.status === 'cancelled';
                           const isOpening = loadingBookingId === link.booking_id;
                           const displayDate = checkInDate
                             ? formatShortDate(checkInDate)
@@ -713,11 +723,12 @@ export function PropertyOwnerDetailView({
                                 checkInDate
                                   ? ` on ${formatShortDate(checkInDate)}`
                                   : ''
-                              } (${formatAed(link.allocated_amount)})`}
+                              }${isCancelledLink ? ' (cancelled)' : ''} (${formatAed(link.allocated_amount)})`}
                               className="ops-pill ops-pill--sage ops-tabular ops-pressable border-0 cursor-pointer disabled:opacity-60"
                             >
                               {displayDate} ·{' '}
                               {formatAed(link.allocated_amount)}
+                              {isCancelledLink ? ' · Cancelled' : ''}
                               {isOpening ? ' · Opening...' : ''}
                             </button>
                           );
@@ -831,7 +842,9 @@ export function PropertyOwnerDetailView({
           unallocatedCredit={summary.unallocatedCredit}
           pendingBookings={summary.pendingBookings}
           existingPrepaidDates={summary.prepaidDates}
-          confirmedBookings={summary.allBookings}
+          confirmedBookings={summary.allBookings.filter(
+            (b) => b.status === 'confirmed'
+          )}
           onClose={() => setShowAddPaymentDrawer(false)}
           onSaveTransfer={onCreateTransfer}
         />

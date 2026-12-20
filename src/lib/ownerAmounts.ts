@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { fetchAllRows, supabase } from './supabase';
 import {
   computeBookingPrepaidCoverage,
   computePropertyUnallocatedCredit,
@@ -36,6 +36,7 @@ interface RawBookingRow {
     | { guest_name: string; company_name: string | null }
     | Array<{ guest_name: string; company_name: string | null }>
     | null;
+  payments?: Array<{ amount: number | string }> | null;
 }
 
 interface RawPayoutRow {
@@ -142,10 +143,10 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
     propertiesRes,
     ownersRes,
     internalsRes,
-    bookingsRes,
-    payoutsRes,
-    transfersRes,
-    prepaidDatesRes,
+    rawBookings,
+    rawPayouts,
+    rawTransfers,
+    rawPrepaidDates,
   ] = await Promise.all([
     supabase
       .from('properties')
@@ -158,10 +159,12 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
     supabase
       .from('property_internal')
       .select('property_id, owner_id, owner_name'),
-    supabase
-      .from('bookings')
-      .select(
-        `
+    fetchAllRows<RawBookingRow>(
+      (from, to) =>
+        supabase
+          .from('bookings')
+          .select(
+            `
         id,
         booking_code,
         property_id,
@@ -174,19 +177,40 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
         customer:customers (
           guest_name,
           company_name
+        ),
+        payments (
+          amount
         )
       `
-      )
-      .eq('status', 'confirmed')
-      .order('check_in_date', { ascending: false })
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('owner_payouts')
-      .select('id, booking_id, owner_amount, updated_at'),
-    supabase
-      .from('owner_transfers')
-      .select(
-        `
+          )
+          .in('status', ['confirmed', 'cancelled'])
+          .order('check_in_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawBookingRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load bookings.'
+    ),
+    fetchAllRows<RawPayoutRow>(
+      (from, to) =>
+        supabase
+          .from('owner_payouts')
+          .select('id, booking_id, owner_amount, updated_at')
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawPayoutRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load owner payout amounts.'
+    ),
+    fetchAllRows<RawTransferRow>(
+      (from, to) =>
+        supabase
+          .from('owner_transfers')
+          .select(
+            `
         id,
         property_id,
         owner_id,
@@ -206,12 +230,21 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
           )
         )
       `
-      )
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('owner_prepaid_dates')
-      .select(
-        `
+          )
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawTransferRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load owner transfers.'
+    ),
+    fetchAllRows<RawPrepaidDateRow>(
+      (from, to) =>
+        supabase
+          .from('owner_prepaid_dates')
+          .select(
+            `
         id,
         property_id,
         transfer_id,
@@ -226,8 +259,15 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
           booking_code
         )
       `
-      )
-      .order('stay_date', { ascending: true }),
+          )
+          .order('stay_date', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawPrepaidDateRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load pre-paid dates.'
+    ),
   ]);
 
   if (propertiesRes.error) {
@@ -241,28 +281,8 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
       internalsRes.error.message || 'Failed to load property owners.'
     );
   }
-  if (bookingsRes.error) {
-    throw new Error(bookingsRes.error.message || 'Failed to load bookings.');
-  }
-  if (payoutsRes.error) {
-    throw new Error(
-      payoutsRes.error.message || 'Failed to load owner payout amounts.'
-    );
-  }
-  if (transfersRes.error) {
-    throw new Error(
-      transfersRes.error.message || 'Failed to load owner transfers.'
-    );
-  }
-  if (prepaidDatesRes.error) {
-    throw new Error(
-      prepaidDatesRes.error.message || 'Failed to load pre-paid dates.'
-    );
-  }
 
-  const nonCancelledBookings = (
-    (bookingsRes.data ?? []) as unknown as RawBookingRow[]
-  ).map((row) => {
+  const nonCancelledBookings = rawBookings.map((row) => {
     const customer = unwrapSingle(row.customer);
     return {
       id: row.id,
@@ -274,27 +294,28 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
       check_out_date: row.check_out_date,
       num_days: Number(row.num_days) || 1,
       customer_amount: Number(row.customer_amount) || 0,
+      total_paid: roundCurrency(
+        (row.payments ?? []).reduce(
+          (sum, p) => sum + (Number(p.amount) || 0),
+          0
+        )
+      ),
       status: row.status,
       created_at: row.created_at,
     };
   });
 
-  const payouts: OwnerPayoutRecord[] = (
-    (payoutsRes.data ?? []) as unknown as RawPayoutRow[]
-  ).map((row) => ({
+  const payouts: OwnerPayoutRecord[] = rawPayouts.map((row) => ({
     id: row.id,
     booking_id: row.booking_id,
     owner_amount: Number(row.owner_amount) || 0,
     updated_at: row.updated_at,
   }));
 
-  const prepaidDates: OwnerPrepaidDateRecord[] = (
-    (prepaidDatesRes.data ?? []) as unknown as RawPrepaidDateRow[]
-  ).map(mapPrepaidDateRow);
+  const prepaidDates: OwnerPrepaidDateRecord[] =
+    rawPrepaidDates.map(mapPrepaidDateRow);
 
-  const transfers: OwnerTransferRecord[] = (
-    (transfersRes.data ?? []) as unknown as RawTransferRow[]
-  ).map(mapTransferRow);
+  const transfers: OwnerTransferRecord[] = rawTransfers.map(mapTransferRow);
 
   return {
     properties: (propertiesRes.data ?? []) as PropertyOption[],
@@ -380,7 +401,15 @@ export function buildOwnerAmountsViewModel(dataset: OwnerAmountsDataset): {
   const allPendingBookings: OwnerPendingBooking[] = [];
 
   for (const booking of dataset.nonCancelledBookings) {
-    if (booking.status !== 'confirmed') continue;
+    const hasOwnerPayoutRecord =
+      payoutByBookingId.has(booking.id) ||
+      transferIdByBookingId.has(booking.id);
+    if (
+      booking.status !== 'confirmed' &&
+      !(booking.status === 'cancelled' && hasOwnerPayoutRecord)
+    ) {
+      continue;
+    }
 
     const ownerAmount = payoutByBookingId.has(booking.id)
       ? (payoutByBookingId.get(booking.id) ?? null)
@@ -393,12 +422,13 @@ export function buildOwnerAmountsViewModel(dataset: OwnerAmountsDataset): {
         ? 'not_set'
         : 'unpaid';
 
-    const coverage = isPaid
-      ? { coveredAmount: 0, coveredDates: [] as string[] }
-      : computeBookingPrepaidCoverage(
-          booking,
-          unmatchedPrepaidByPropertyId.get(booking.property_id) ?? []
-        );
+    const coverage =
+      isPaid || booking.status === 'cancelled'
+        ? { coveredAmount: 0, coveredDates: [] as string[] }
+        : computeBookingPrepaidCoverage(
+            booking,
+            unmatchedPrepaidByPropertyId.get(booking.property_id) ?? []
+          );
 
     const baseItem: OwnerPendingBooking = {
       id: booking.id,
@@ -414,6 +444,7 @@ export function buildOwnerAmountsViewModel(dataset: OwnerAmountsDataset): {
       created_at: booking.created_at,
       owner_amount: ownerAmount,
       customer_amount: booking.customer_amount,
+      total_paid: booking.total_paid,
       prepaid_covered_amount: coverage.coveredAmount,
       prepaid_covered_dates: coverage.coveredDates,
     };

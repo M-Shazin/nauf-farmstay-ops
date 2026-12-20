@@ -782,6 +782,11 @@ export function PropertyOwnerCalendarView({
                         >
                           #{booking.booking_code}
                         </span>
+                        {booking.status === 'cancelled' && (
+                          <span className="ops-pill ops-pill--terracotta">
+                            Cancelled
+                          </span>
+                        )}
                         {booking.num_days === 0.5 && (
                           <span className="ops-pill ops-pill--sky">
                             Half-Day
@@ -849,7 +854,9 @@ export function PropertyOwnerCalendarView({
                         className="ops-tabular text-[12px] font-medium"
                         style={{ color: 'var(--color-graphite)' }}
                       >
-                        Customer: {formatAed(booking.customer_amount)}
+                        {booking.status === 'cancelled'
+                          ? `Retained: ${formatAed(booking.total_paid ?? booking.customer_amount)}`
+                          : `Customer: ${formatAed(booking.customer_amount)}`}
                       </p>
                     </div>
 
