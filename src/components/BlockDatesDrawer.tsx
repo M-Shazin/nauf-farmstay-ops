@@ -6,6 +6,7 @@ import {
 } from '../lib/availability';
 import { createPropertyBlock } from '../lib/bookings';
 import { formatShortDate } from '../lib/format';
+import { BottomSheet } from './ViewportSheet';
 import type {
   PropertyBlockRecord,
   PropertyBookingSlot,
@@ -151,23 +152,26 @@ export function BlockDatesDrawer({
   }
 
   return (
-    <div
-      className="ops-animate-scrim fixed inset-0 z-60 flex items-end justify-center"
-      style={{ backgroundColor: 'var(--color-scrim)' }}
-      onClick={onClose}
+    <BottomSheet
+      zIndex={60}
+      onBackdropClick={onClose}
+      sheetBackgroundColor="var(--color-white)"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="block-dates-title"
-        className="ops-animate-sheet-up w-full max-w-[430px] max-h-[92dvh] overflow-y-auto rounded-t-[20px] border-t px-4 pt-4"
-        style={{
-          backgroundColor: 'var(--color-white)',
-          borderColor: 'var(--color-moss)',
-          paddingBottom: 'max(20px, var(--safe-bottom))',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      {({ isKeyboardOpen }) => (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="block-dates-title"
+          className="ops-animate-sheet-up pointer-events-auto w-full max-w-[430px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] border-t px-4 pt-4"
+          style={{
+            backgroundColor: 'var(--color-white)',
+            borderColor: 'var(--color-moss)',
+            paddingBottom: isKeyboardOpen
+              ? '12px'
+              : 'max(20px, var(--safe-bottom))',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2
@@ -568,7 +572,8 @@ export function BlockDatesDrawer({
                 : 'Block Date'}
           </button>
         </form>
-      </div>
-    </div>
+        </div>
+      )}
+    </BottomSheet>
   );
 }

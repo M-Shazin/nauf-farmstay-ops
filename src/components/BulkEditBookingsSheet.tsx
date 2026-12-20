@@ -13,6 +13,7 @@ import type {
 } from '../types/bookings';
 import { ManageDayTypesSheet } from './ManageDayTypesSheet';
 import { OpsSelect } from './OpsSelect';
+import { BottomSheet } from './ViewportSheet';
 
 interface BulkEditBookingsSheetProps {
   selectedBookings: BookingListItem[];
@@ -128,24 +129,25 @@ export function BulkEditBookingsSheet({
 
   return (
     <>
-      <div
-        className="ops-animate-scrim fixed inset-0 z-50 flex items-end justify-center"
-        style={{ backgroundColor: 'var(--color-scrim)' }}
-        onClick={() => {
+      <BottomSheet
+        zIndex={50}
+        onBackdropClick={() => {
           if (!submitting && !showManageDayTypes) onClose();
         }}
+        sheetBackgroundColor="var(--color-white)"
       >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bulk-edit-title"
-        className="ops-animate-sheet-up flex w-full max-w-[430px] max-h-[90dvh] flex-col rounded-t-[20px] border-t"
-        style={{
-          backgroundColor: 'var(--color-bone)',
-          borderColor: 'var(--color-moss)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
+        {({ isKeyboardOpen }) => (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-edit-title"
+            className="ops-animate-sheet-up pointer-events-auto flex w-full max-w-[430px] max-h-full flex-col rounded-t-[20px] border-t overflow-hidden"
+            style={{
+              backgroundColor: 'var(--color-bone)',
+              borderColor: 'var(--color-moss)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
         {/* Sticky Header */}
         <div
           className="flex shrink-0 items-center justify-between border-b px-4 py-3.5"
@@ -186,10 +188,10 @@ export function BulkEditBookingsSheet({
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-1 flex-col overflow-hidden"
+          className="flex flex-1 min-h-0 flex-col overflow-hidden"
           noValidate
         >
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-3.5">
             {error && (
               <div
                 role="alert"
@@ -421,7 +423,9 @@ export function BulkEditBookingsSheet({
             style={{
               backgroundColor: 'var(--color-white)',
               borderColor: 'var(--color-moss)',
-              paddingBottom: 'max(16px, var(--safe-bottom))',
+              paddingBottom: isKeyboardOpen
+                ? '10px'
+                : 'max(16px, var(--safe-bottom))',
             }}
           >
             <button
@@ -444,8 +448,9 @@ export function BulkEditBookingsSheet({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+          </div>
+        )}
+      </BottomSheet>
 
       {showManageDayTypes && (
         <ManageDayTypesSheet

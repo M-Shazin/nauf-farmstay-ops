@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { OpsSelect } from './OpsSelect';
+import { FullScreenSheet } from './ViewportSheet';
 import {
   ArrowLeft,
   ArrowRight,
@@ -288,16 +289,19 @@ export function PropertyFormSheet({
   }
 
   return (
-    <div
-      className="ops-animate-push-in fixed inset-0 z-50 flex flex-col"
-      style={{ backgroundColor: 'var(--color-bone)' }}
+    <FullScreenSheet
+      zIndex={50}
+      animationClass="ops-animate-push-in"
+      backgroundColor="var(--color-bone)"
       role="dialog"
-      aria-modal="true"
-      aria-label={isEditing ? 'Edit Property' : 'New Property'}
+      ariaModal
+      ariaLabel={isEditing ? 'Edit Property' : 'New Property'}
     >
-      {/* Sticky Header */}
+      {({ isKeyboardOpen }) => (
+        <>
+      {/* Fixed Header */}
       <header
-        className="sticky top-0 z-10 border-b px-4 py-3"
+        className="shrink-0 z-10 border-b px-4 py-3"
         style={{
           backgroundColor: 'var(--color-bone)',
           borderColor: 'var(--color-moss)',
@@ -327,7 +331,7 @@ export function PropertyFormSheet({
       <form
         id="property-form"
         onSubmit={(e) => void handleSubmit(e)}
-        className="flex-1 overflow-y-auto px-4 pb-28 pt-4"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 pt-4"
       >
         <div className="mx-auto max-w-[430px] space-y-4">
           {error && (
@@ -923,13 +927,15 @@ export function PropertyFormSheet({
         </div>
       </form>
 
-      {/* Sticky Footer CTA */}
+      {/* Pinned Footer CTA */}
       <footer
-        className="fixed inset-x-0 bottom-0 border-t px-4 py-3"
+        className="shrink-0 border-t px-4 pt-3"
         style={{
           backgroundColor: 'var(--color-bone)',
           borderColor: 'var(--color-moss)',
-          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          paddingBottom: isKeyboardOpen
+            ? '10px'
+            : 'max(14px, var(--safe-bottom))',
         }}
       >
         <div className="mx-auto max-w-[430px]">
@@ -947,6 +953,8 @@ export function PropertyFormSheet({
           </button>
         </div>
       </footer>
-    </div>
+        </>
+      )}
+    </FullScreenSheet>
   );
 }

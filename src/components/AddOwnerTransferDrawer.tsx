@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, Calendar, Check, Plus, Search, X } from 'lucide-react';
+import { FullScreenSheet } from './ViewportSheet';
 import { getStayCoveredDates } from '../lib/availability';
 import { formatAed, formatShortDate } from '../lib/format';
 import { formatDaysLabel } from '../lib/ownerCalendar';
@@ -364,17 +365,19 @@ export function AddOwnerTransferDrawer({
           })`;
 
   return (
-    <div
+    <FullScreenSheet
+      zIndex={60}
+      animationClass="ops-animate-fullscreen-up"
+      backgroundColor="var(--color-bone)"
       role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-owner-payment-title"
-      className="ops-animate-fullscreen-up fixed inset-0 z-60 flex flex-col"
-      style={{ backgroundColor: 'var(--color-bone)' }}
+      ariaModal
+      ariaLabelledBy="add-owner-payment-title"
     >
-      {step === 'amount' ? (
+      {({ isKeyboardOpen }) =>
+        step === 'amount' ? (
         <form
           onSubmit={handleContinueToBookings}
-          className="flex flex-1 flex-col overflow-hidden"
+          className="flex flex-1 min-h-0 flex-col overflow-hidden"
           noValidate
         >
           {/* Sticky Forest Ink Header */}
@@ -420,7 +423,7 @@ export function AddOwnerTransferDrawer({
           </header>
 
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-4 pt-5 pb-6">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-6">
             <div className="mx-auto max-w-[430px] space-y-4">
               {hasExistingCredit && (
                 <div
@@ -571,7 +574,9 @@ export function AddOwnerTransferDrawer({
             style={{
               backgroundColor: 'var(--color-white)',
               borderColor: 'var(--color-moss)',
-              paddingBottom: 'max(20px, var(--safe-bottom))',
+              paddingBottom: isKeyboardOpen
+                ? '10px'
+                : 'max(20px, var(--safe-bottom))',
             }}
           >
             <div className="mx-auto max-w-[430px]">
@@ -584,7 +589,7 @@ export function AddOwnerTransferDrawer({
       ) : (
         <form
           onSubmit={handleSubmitAllocation}
-          className="flex flex-1 flex-col overflow-hidden"
+          className="flex flex-1 min-h-0 flex-col overflow-hidden"
           noValidate
         >
           {/* Sticky Forest Ink Top Section with Pinned Cash Left Strip */}
@@ -720,7 +725,7 @@ export function AddOwnerTransferDrawer({
           </header>
 
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-4 pt-3 pb-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
             <div className="mx-auto max-w-[430px] space-y-3">
               {submitError && (
                 <div
@@ -1253,7 +1258,9 @@ export function AddOwnerTransferDrawer({
             style={{
               backgroundColor: 'var(--color-white)',
               borderColor: 'var(--color-moss)',
-              paddingBottom: 'max(20px, var(--safe-bottom))',
+              paddingBottom: isKeyboardOpen
+                ? '10px'
+                : 'max(20px, var(--safe-bottom))',
             }}
           >
             <div className="mx-auto max-w-[430px] space-y-2">
@@ -1302,6 +1309,6 @@ export function AddOwnerTransferDrawer({
           </div>
         </form>
       )}
-    </div>
+    </FullScreenSheet>
   );
 }

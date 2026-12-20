@@ -1,6 +1,11 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+import {
+  useAutoAlignFocusedInput,
+  useViewportLock,
+  useVisualViewportFrame,
+} from '../lib/viewport';
 import type { PropertyOption } from '../types/bookings';
 
 interface PropertySelectProps {
@@ -26,11 +31,12 @@ export function PropertySelect({
 }: PropertySelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [viewportBox, setViewportBox] = useState<{
-    top: number;
-    height: number;
-  } | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+
+  useViewportLock(open, 'modal');
+  const { isKeyboardOpen } = useVisualViewportFrame(frameRef, open);
+  useAutoAlignFocusedInput(frameRef, open);
 
   const selectedProperty = useMemo(
     () => properties.find((prop) => prop.id === value) ?? null,
@@ -57,32 +63,9 @@ export function PropertySelect({
       }
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
-
-    const vv = window.visualViewport;
-    function syncViewport() {
-      if (!vv) {
-        setViewportBox(null);
-        return;
-      }
-      setViewportBox({
-        top: Math.max(0, Math.round(vv.offsetTop)),
-        height: Math.round(vv.height),
-      });
-    }
-
-    syncViewport();
-    vv?.addEventListener('resize', syncViewport);
-    vv?.addEventListener('scroll', syncViewport);
-
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
-      vv?.removeEventListener('resize', syncViewport);
-      vv?.removeEventListener('scroll', syncViewport);
-      setViewportBox(null);
     };
   }, [open]);
 
@@ -149,25 +132,26 @@ export function PropertySelect({
       {open &&
         createPortal(
           <div
-            className="ops-animate-scrim fixed inset-x-0 z-60 flex items-stretch justify-center"
-            style={{
-              top: viewportBox ? `${viewportBox.top}px` : 0,
-              height: viewportBox ? `${viewportBox.height}px` : '100dvh',
-              backgroundColor: 'var(--color-scrim)',
-            }}
+            className="ops-animate-scrim fixed inset-0"
+            style={{ zIndex: 60, backgroundColor: 'var(--color-scrim)' }}
             onClick={handleClose}
           >
             <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={titleId}
-              className="ops-animate-sheet-up flex h-full w-full max-w-[430px] flex-col"
-              style={{
-                backgroundColor: 'var(--color-white)',
-                paddingTop: 'var(--safe-top)',
-              }}
-              onClick={(e) => e.stopPropagation()}
+              ref={frameRef}
+              className="pointer-events-none absolute inset-x-0 flex items-stretch justify-center"
+              style={{ top: 0, height: '100%' }}
             >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                className="ops-animate-sheet-up pointer-events-auto flex h-full w-full max-w-[430px] flex-col"
+                style={{
+                  backgroundColor: 'var(--color-white)',
+                  paddingTop: 'var(--safe-top)',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
               {/* Header */}
               <div
                 className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3.5"
@@ -353,6 +337,18 @@ export function PropertySelect({
                   </ul>
                 )}
               </div>
+            </div>
+
+              {isKeyboardOpen && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-full mx-auto w-full max-w-[430px]"
+                  style={{
+                    height: '140px',
+                    backgroundColor: 'var(--color-white)',
+                  }}
+                />
+              )}
             </div>
           </div>,
           document.body

@@ -12,6 +12,7 @@ interface BottomNavProps {
   role: UserRole;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  hidden?: boolean;
 }
 
 interface NavItem {
@@ -36,7 +37,12 @@ const CEO_TABS: NavItem[] = [
   { id: 'profile', label: 'Profile', icon: UserRound },
 ];
 
-export function BottomNav({ role, activeTab, onSelectTab }: BottomNavProps) {
+export function BottomNav({
+  role,
+  activeTab,
+  onSelectTab,
+  hidden = false,
+}: BottomNavProps) {
   const tabs = role === 'ceo' ? CEO_TABS : BOOKING_MANAGER_TABS;
   const isCompact = tabs.length > 5;
   const activeIndex = Math.max(
@@ -45,7 +51,12 @@ export function BottomNav({ role, activeTab, onSelectTab }: BottomNavProps) {
   );
 
   return (
-    <nav className="ops-bottom-nav" aria-label="Primary navigation">
+    <nav
+      className="ops-bottom-nav"
+      aria-label="Primary navigation"
+      aria-hidden={hidden || undefined}
+      style={hidden ? { display: 'none' } : undefined}
+    >
       <div className="ops-bottom-nav-inner relative">
         {/* Sliding Vivid Lime active indicator */}
         <div

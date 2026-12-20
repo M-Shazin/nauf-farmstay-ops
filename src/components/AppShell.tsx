@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BottomNav } from './BottomNav';
 import { ToastProvider } from '../lib/toast';
+import {
+  useKeyboardOpen,
+  useMainPageKeyboardAlignment,
+} from '../lib/viewport';
 import { AnalyticsPage } from '../pages/AnalyticsPage';
 import { AvailabilityPage } from '../pages/AvailabilityPage';
 import { BookingsPage } from '../pages/BookingsPage';
@@ -15,6 +19,8 @@ interface AppShellProps {
 
 export function AppShell({ profile }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<AppTab>('bookings');
+  const isKeyboardOpen = useKeyboardOpen(true);
+  useMainPageKeyboardAlignment();
 
   // Strictly block owner_amounts and insights if user is not CEO
   useEffect(() => {
@@ -39,10 +45,18 @@ export function AppShell({ profile }: AppShellProps) {
   return (
     <ToastProvider>
       <div
+        id="ops-app-shell"
         className="min-h-dvh"
         style={{ backgroundColor: 'var(--color-bone)' }}
       >
-        <main className="ops-app-main">
+        <main
+          className="ops-app-main"
+          style={
+            isKeyboardOpen
+              ? { paddingBottom: 'max(20px, var(--safe-bottom))' }
+              : undefined
+          }
+        >
           <div key={activeTab} className="ops-animate-page-in">
             {activeTab === 'bookings' && <BookingsPage role={profile.role} />}
             {activeTab === 'availability' && <AvailabilityPage />}
@@ -59,6 +73,7 @@ export function AppShell({ profile }: AppShellProps) {
           role={profile.role}
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
+          hidden={isKeyboardOpen}
         />
       </div>
     </ToastProvider>

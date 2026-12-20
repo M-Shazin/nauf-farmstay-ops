@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { OpsSelect } from './OpsSelect';
+import { FullScreenSheet } from './ViewportSheet';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1094,19 +1096,23 @@ export function BookingFormSheet({
   const isPaidInFull = pendingBalance <= 0;
 
   return (
-    <div
-      className="ops-animate-push-in fixed inset-0 z-50 overflow-y-auto"
-      style={{ backgroundColor: 'var(--color-bone)' }}
-    >
-      {/* Sticky Top Header with Segmented Switcher */}
-      <header
-        className="sticky top-0 z-20 border-b px-4 pb-3"
-        style={{
-          backgroundColor: 'var(--color-bone)',
-          borderColor: 'var(--color-moss)',
-          paddingTop: 'max(14px, var(--safe-top))',
-        }}
+    <>
+      <FullScreenSheet
+        zIndex={50}
+        animationClass="ops-animate-push-in"
+        backgroundColor="var(--color-bone)"
       >
+        {({ isKeyboardOpen }) => (
+          <>
+            {/* Fixed Top Header with Segmented Switcher */}
+            <header
+              className="shrink-0 z-20 border-b px-4 pb-3"
+              style={{
+                backgroundColor: 'var(--color-bone)',
+                borderColor: 'var(--color-moss)',
+                paddingTop: 'max(14px, var(--safe-top))',
+              }}
+            >
         <div className="mx-auto max-w-[430px] space-y-3">
           <div className="flex items-center justify-between gap-3">
             <button
@@ -1189,11 +1195,19 @@ export function BookingFormSheet({
         </div>
       </header>
 
-      {/* Main Content */}
-      <div
-        className="mx-auto max-w-[430px] px-4 pt-4 space-y-4"
-        style={{ paddingBottom: 'max(28px, var(--safe-bottom))' }}
-      >
+      {/* Main Scrollable Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+        <div
+          className="mx-auto max-w-[430px] px-4 pt-4 space-y-4"
+          style={{
+            paddingBottom:
+              activeTab === 'details'
+                ? '20px'
+                : isKeyboardOpen
+                  ? '16px'
+                  : 'max(28px, var(--safe-bottom))',
+          }}
+        >
         {error && (
           <div
             role="alert"
@@ -1238,6 +1252,7 @@ export function BookingFormSheet({
 
         {activeTab === 'details' ? (
           <form
+            id="booking-details-form"
             key="details-tab"
             onSubmit={(e) => {
               e.preventDefault();
@@ -2488,23 +2503,6 @@ export function BookingFormSheet({
               </div>
             )}
 
-            {/* Sticky Save Booking CTA */}
-            <div
-              className="sticky bottom-0 pt-2 pb-2"
-              style={{ backgroundColor: 'var(--color-bone)' }}
-            >
-              <button
-                type="submit"
-                disabled={saving || hasAnyConflict || !timeWindowValid}
-                className="ops-btn-primary w-full"
-              >
-                {saving
-                  ? 'Saving Booking...'
-                  : booking
-                    ? 'Save Changes'
-                    : 'Save Booking'}
-              </button>
-            </div>
           </form>
         ) : (
           /* Tab 2 — Payments */
@@ -2692,7 +2690,40 @@ export function BookingFormSheet({
             )}
           </div>
         )}
+        </div>
       </div>
+
+      {/* Pinned Save Booking Footer (Details Tab) */}
+      {activeTab === 'details' && (
+        <div
+          className="shrink-0 border-t px-4 pt-2.5"
+          style={{
+            backgroundColor: 'var(--color-bone)',
+            borderColor: 'var(--color-moss)',
+            paddingBottom: isKeyboardOpen
+              ? '10px'
+              : 'max(16px, var(--safe-bottom))',
+          }}
+        >
+          <div className="mx-auto max-w-[430px]">
+            <button
+              type="submit"
+              form="booking-details-form"
+              disabled={saving || hasAnyConflict || !timeWindowValid}
+              className="ops-btn-primary w-full"
+            >
+              {saving
+                ? 'Saving Booking...'
+                : booking
+                  ? 'Save Changes'
+                  : 'Save Booking'}
+            </button>
+          </div>
+        </div>
+      )}
+          </>
+        )}
+      </FullScreenSheet>
 
       {showCalendarSheet && selectedProperty && (
         <AvailabilityCalendarSheet
@@ -2736,19 +2767,21 @@ export function BookingFormSheet({
         />
       )}
 
-      {showDeleteModal && booking && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
-          style={{ backgroundColor: 'rgba(33, 37, 41, 0.45)' }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm Delete Booking"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              handleCloseDeleteModal();
-            }
-          }}
-        >
+      {showDeleteModal &&
+        booking &&
+        createPortal(
+          <div
+            className="fixed inset-0 flex items-end justify-center p-4 sm:items-center"
+            style={{ zIndex: 60, backgroundColor: 'rgba(33, 37, 41, 0.45)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Delete Booking"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                handleCloseDeleteModal();
+              }
+            }}
+          >
           <div className="ops-card w-full max-w-[400px] space-y-4">
             <div className="space-y-1.5">
               <h3 className="ops-screen-title text-[24px]">Delete Booking?</h3>
@@ -2911,8 +2944,9 @@ export function BookingFormSheet({
               </div>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        </div>,
+          document.body
+        )}
+    </>
   );
 }

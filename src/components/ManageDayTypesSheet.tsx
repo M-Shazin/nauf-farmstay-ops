@@ -7,6 +7,7 @@ import {
   renameCustomDayType,
 } from '../lib/dayTypes';
 import { useToast } from '../lib/toast';
+import { BottomSheet } from './ViewportSheet';
 import type {
   DayTypeRecord,
   DayTypeUsage,
@@ -193,24 +194,25 @@ export function ManageDayTypesSheet({
   }
 
   return (
-    <div
-      className="ops-animate-scrim fixed inset-0 z-[60] flex items-end justify-center"
-      style={{ backgroundColor: 'var(--color-scrim)' }}
-      onClick={() => {
+    <BottomSheet
+      zIndex={60}
+      onBackdropClick={() => {
         if (!isBusy) onClose();
       }}
+      sheetBackgroundColor="var(--color-bone)"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="manage-day-types-title"
-        className="ops-animate-sheet-up flex w-full max-w-[430px] max-h-[90dvh] flex-col rounded-t-[20px] border-t"
-        style={{
-          backgroundColor: 'var(--color-bone)',
-          borderColor: 'var(--color-moss)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      {({ isKeyboardOpen }) => (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manage-day-types-title"
+          className="ops-animate-sheet-up pointer-events-auto flex w-full max-w-[430px] max-h-full flex-col rounded-t-[20px] border-t overflow-hidden"
+          style={{
+            backgroundColor: 'var(--color-bone)',
+            borderColor: 'var(--color-moss)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Sticky Header */}
         <div
           className="flex shrink-0 items-center justify-between border-b px-4 py-3.5"
@@ -249,8 +251,12 @@ export function ManageDayTypesSheet({
         </div>
 
         <div
-          className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
-          style={{ paddingBottom: 'max(24px, var(--safe-bottom))' }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-4"
+          style={{
+            paddingBottom: isKeyboardOpen
+              ? '16px'
+              : 'max(24px, var(--safe-bottom))',
+          }}
         >
           {error && (
             <div
@@ -512,7 +518,8 @@ export function ManageDayTypesSheet({
             </form>
           </div>
         </div>
-      </div>
-    </div>
+        </div>
+      )}
+    </BottomSheet>
   );
 }

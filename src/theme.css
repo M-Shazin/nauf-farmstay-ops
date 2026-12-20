@@ -120,6 +120,8 @@
     border-radius: var(--radius-input);
     outline: none;
     box-shadow: none;
+    scroll-margin-top: 24px;
+    scroll-margin-bottom: 32px;
     transition: border-color 150ms ease;
   }
 

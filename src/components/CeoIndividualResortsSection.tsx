@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { OpsSelect } from './OpsSelect';
+import { BottomSheet } from './ViewportSheet';
 import {
   Download,
   Pencil,
@@ -742,23 +743,27 @@ export function CeoIndividualResortsSection({
 
       {/* Set / Edit Owner Amount Bottom Drawer */}
       {editingRow && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          style={{ backgroundColor: 'var(--color-scrim)' }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-owner-amount-title"
-          onClick={closeOwnerAmountDrawer}
+        <BottomSheet
+          zIndex={50}
+          onBackdropClick={closeOwnerAmountDrawer}
+          sheetBackgroundColor="var(--color-white)"
         >
-          <div
-            className="w-full max-w-[430px] rounded-t-[20px] border-t p-4 pb-6 space-y-4"
-            style={{
-              backgroundColor: 'var(--color-white)',
-              borderColor: 'var(--color-moss)',
-              boxShadow: 'none',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          {({ isKeyboardOpen }) => (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-owner-amount-title"
+              className="ops-animate-sheet-up pointer-events-auto w-full max-w-[430px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] border-t px-4 pt-4 space-y-4"
+              style={{
+                backgroundColor: 'var(--color-white)',
+                borderColor: 'var(--color-moss)',
+                boxShadow: 'none',
+                paddingBottom: isKeyboardOpen
+                  ? '12px'
+                  : 'max(24px, var(--safe-bottom))',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2
@@ -903,8 +908,9 @@ export function CeoIndividualResortsSection({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+            </div>
+          )}
+        </BottomSheet>
       )}
     </div>
   );

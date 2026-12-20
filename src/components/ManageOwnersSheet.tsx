@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Check, Plus, Users, X } from 'lucide-react';
 import { OpsSelect } from './OpsSelect';
+import { FullScreenSheet } from './ViewportSheet';
 import type { PropertyOption } from '../types/bookings';
 import type {
   OwnerRecord,
@@ -162,16 +163,19 @@ export function ManageOwnersSheet({
   }
 
   return (
-    <div
-      className="ops-animate-push-in fixed inset-0 z-50 flex flex-col"
-      style={{ backgroundColor: 'var(--color-bone)' }}
+    <FullScreenSheet
+      zIndex={50}
+      animationClass="ops-animate-push-in"
+      backgroundColor="var(--color-bone)"
       role="dialog"
-      aria-modal="true"
-      aria-labelledby="manage-owners-title"
+      ariaModal
+      ariaLabelledBy="manage-owners-title"
     >
-      {/* Sticky Header */}
+      {({ isKeyboardOpen }) => (
+        <>
+      {/* Fixed Header */}
       <header
-        className="sticky top-0 z-10 border-b px-4 pb-3"
+        className="shrink-0 z-10 border-b px-4 pb-3"
         style={{
           backgroundColor: 'var(--color-forest-ink)',
           borderColor: 'rgba(195, 205, 167, 0.25)',
@@ -212,8 +216,12 @@ export function ManageOwnersSheet({
 
       {/* Scrollable Body */}
       <div
-        className="flex-1 overflow-y-auto px-4 pt-4"
-        style={{ paddingBottom: 'max(28px, var(--safe-bottom))' }}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-4"
+        style={{
+          paddingBottom: isKeyboardOpen
+            ? '20px'
+            : 'max(28px, var(--safe-bottom))',
+        }}
       >
         <div className="mx-auto max-w-[430px] space-y-5">
           {/* Add New Owner Card */}
@@ -476,6 +484,8 @@ export function ManageOwnersSheet({
           </section>
         </div>
       </div>
-    </div>
+        </>
+      )}
+    </FullScreenSheet>
   );
 }
