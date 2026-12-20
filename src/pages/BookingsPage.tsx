@@ -1,0 +1,856 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CheckSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { computeBookingListTurnovers } from '../lib/availability';
+import { fetchBookings, fetchProperties } from '../lib/bookings';
+import {
+  DEFAULT_BOOKING_FILTERS,
+  applyQuickFilter,
+  buildActiveFilterChips,
+  countActiveSheetFilters,
+  deriveBookingYears,
+  deriveQuickFilter,
+  filterAndSortBookings,
+  hasActiveBookingFilter,
+} from '../lib/bookingFilters';
+import { fetchDayTypes, fetchSpecialDays } from '../lib/dayTypes';
+import { formatAed } from '../lib/format';
+import type {
+  BookingFilter,
+  BookingFiltersState,
+  BookingListItem,
+  DayTypeRecord,
+  DayTypesMutationEvent,
+  DeleteBookingResult,
+  PropertyOption,
+  SpecialDayRecord,
+} from '../types/bookings';
+import type { UserRole } from '../types/auth';
+import { BookingCard } from '../components/BookingCard';
+import { BookingFilterSheet } from '../components/BookingFilterSheet';
+import { BookingFormSheet } from '../components/BookingFormSheet';
+import { BulkEditBookingsSheet } from '../components/BulkEditBookingsSheet';
+
+interface BookingsPageProps {
+  role: UserRole;
+}
+
+const FILTER_OPTIONS: Array<{ id: BookingFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'pending_balance', label: 'Final Amount Pending' },
+  { id: 'fully_paid', label: 'Fully Paid' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+
+export function BookingsPage({ role }: BookingsPageProps) {
+  const { user } = useAuth();
+  const [bookings, setBookings] = useState<BookingListItem[]>([]);
+  const [properties, setProperties] = useState<PropertyOption[]>([]);
+  const [dayTypes, setDayTypes] = useState<DayTypeRecord[]>([]);
+  const [specialDays, setSpecialDays] = useState<SpecialDayRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filters, setFilters] = useState<BookingFiltersState>(
+    DEFAULT_BOOKING_FILTERS
+  );
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedBookingIds, setSelectedBookingIds] = useState<string[]>([]);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingBooking, setEditingBooking] =
+    useState<BookingListItem | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [bookingRows, propertyRows, dayTypeRows, specialDayRows] =
+        await Promise.all([
+          fetchBookings(),
+          fetchProperties(),
+          fetchDayTypes(),
+          fetchSpecialDays(),
+        ]);
+      setBookings(bookingRows);
+      setProperties(propertyRows);
+      setDayTypes(dayTypeRows);
+      setSpecialDays(specialDayRows);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to load bookings.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const reloadAfterSpecialDaysOrBulk = useCallback(async () => {
+    const [bookingRows, dayTypeRows, specialDayRows] = await Promise.all([
+      fetchBookings(),
+      fetchDayTypes(),
+      fetchSpecialDays(),
+    ]);
+    setBookings(bookingRows);
+    setDayTypes(dayTypeRows);
+    setSpecialDays(specialDayRows);
+    setEditingBooking((prev) =>
+      prev ? (bookingRows.find((b) => b.id === prev.id) ?? prev) : null
+    );
+  }, []);
+
+  const handleDayTypesChanged = useCallback(
+    async (event: DayTypesMutationEvent) => {
+      await reloadAfterSpecialDaysOrBulk();
+      if (event.type === 'deleted') {
+        setFilters((prev) =>
+          prev.dayTypeIds.includes(event.dayTypeId)
+            ? {
+                ...prev,
+                dayTypeIds: prev.dayTypeIds.filter(
+                  (id) => id !== event.dayTypeId
+                ),
+              }
+            : prev
+        );
+      }
+    },
+    [reloadAfterSpecialDaysOrBulk]
+  );
+
+  const availableYears = useMemo(
+    () => deriveBookingYears(bookings),
+    [bookings]
+  );
+
+  const yearCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of bookings) {
+      const y = Number(item.check_in_date.slice(0, 4));
+      if (Number.isInteger(y) && y > 0) {
+        counts.set(y, (counts.get(y) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [bookings]);
+
+  const filteredBookings = useMemo(
+    () => filterAndSortBookings(bookings, searchQuery, filters),
+    [bookings, searchQuery, filters]
+  );
+
+  const selectedIdSet = useMemo(
+    () => new Set(selectedBookingIds),
+    [selectedBookingIds]
+  );
+
+  const selectedBookings = useMemo(
+    () => bookings.filter((b) => selectedIdSet.has(b.id)),
+    [bookings, selectedIdSet]
+  );
+
+  const hasBookingsInOtherYears = useMemo(() => {
+    if (filters.selectedYear === 'all') return false;
+    return bookings.some(
+      (b) => Number(b.check_in_date.slice(0, 4)) !== filters.selectedYear
+    );
+  }, [bookings, filters.selectedYear]);
+
+  const tightTurnoversByBookingId = useMemo(
+    () => computeBookingListTurnovers(bookings),
+    [bookings]
+  );
+
+  const knownPropertyCodes = useMemo(
+    () =>
+      properties
+        .map((p) => p.property_code?.trim().toUpperCase() ?? '')
+        .filter(Boolean),
+    [properties]
+  );
+
+  const activeQuickFilter = useMemo(
+    () => deriveQuickFilter(filters),
+    [filters]
+  );
+
+  const activeFilterCount = useMemo(
+    () => countActiveSheetFilters(filters),
+    [filters]
+  );
+
+  const activeChips = useMemo(
+    () => buildActiveFilterChips(filters, properties, dayTypes),
+    [filters, properties, dayTypes]
+  );
+
+  const hasAnyFilterOrSearch =
+    activeFilterCount > 0 || searchQuery.trim().length > 0;
+
+  const showSummaryTotal = useMemo(
+    () => hasActiveBookingFilter(filters, searchQuery),
+    [filters, searchQuery]
+  );
+
+  const summaryTotalAmount = useMemo(() => {
+    if (!showSummaryTotal) return 0;
+    const nonCancelled = filteredBookings.filter(
+      (b) => b.status !== 'cancelled'
+    );
+    const source =
+      nonCancelled.length > 0 ? nonCancelled : filteredBookings;
+    return source.reduce((sum, b) => sum + b.customer_amount, 0);
+  }, [filteredBookings, showSummaryTotal]);
+
+  function handleOpenNew() {
+    setEditingBooking(null);
+    setSheetOpen(true);
+  }
+
+  function handleSelectBooking(item: BookingListItem) {
+    setEditingBooking(item);
+    setSheetOpen(true);
+  }
+
+  function handleBookingSaved(saved: BookingListItem) {
+    setBookings((prev) => {
+      const exists = prev.some((b) => b.id === saved.id);
+      if (exists) {
+        return prev.map((b) => (b.id === saved.id ? saved : b));
+      }
+      return [saved, ...prev];
+    });
+    setEditingBooking(saved);
+
+    const savedYear = Number(saved.check_in_date.slice(0, 4));
+    if (
+      Number.isInteger(savedYear) &&
+      filters.selectedYear !== 'all' &&
+      filters.selectedYear !== savedYear
+    ) {
+      setFilters((prev) => ({ ...prev, selectedYear: savedYear }));
+    }
+  }
+
+  function handleBookingDeleted(result: DeleteBookingResult) {
+    setBookings((prev) => prev.filter((b) => b.id !== result.deleted_id));
+    setSelectedBookingIds((prev) =>
+      prev.filter((id) => id !== result.deleted_id)
+    );
+    setEditingBooking(null);
+    setSheetOpen(false);
+  }
+
+  function handleClearAllFilters() {
+    setFilters((prev) => ({
+      ...DEFAULT_BOOKING_FILTERS,
+      selectedYear: prev.selectedYear,
+    }));
+    setSearchQuery('');
+  }
+
+  function handleToggleSelectionMode() {
+    setSelectionMode((prev) => !prev);
+    setSelectedBookingIds([]);
+  }
+
+  function handleToggleSelect(bookingId: string) {
+    setSelectedBookingIds((prev) =>
+      prev.includes(bookingId)
+        ? prev.filter((id) => id !== bookingId)
+        : [...prev, bookingId]
+    );
+  }
+
+  function handleSelectAllFiltered() {
+    setSelectedBookingIds(filteredBookings.map((b) => b.id));
+  }
+
+  function handleClearSelection() {
+    setSelectedBookingIds([]);
+  }
+
+  function handleCancelSelectionMode() {
+    setSelectionMode(false);
+    setSelectedBookingIds([]);
+  }
+
+  return (
+    <section
+      className={`px-4 pt-5 space-y-3.5 ${selectionMode ? 'pb-24' : 'pb-4'}`}
+    >
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="ops-screen-title">Bookings</h1>
+          <p
+            className="mt-0.5 text-[13px] font-medium"
+            style={{ color: 'var(--color-graphite)' }}
+          >
+            {role === 'ceo' ? 'All properties · CEO' : 'Operations queue'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenNew}
+          className="ops-btn-primary px-4 py-2.5 min-h-[44px] text-[14px]"
+        >
+          <Plus
+            size={18}
+            strokeWidth={2.2}
+            style={{ color: 'var(--color-vivid-lime)' }}
+            aria-hidden="true"
+          />
+          New Booking
+        </button>
+      </header>
+
+      {/* Horizontal Scrollable Year Selector Pill Row */}
+      <div
+        className="flex items-center gap-2 overflow-x-auto pb-0.5"
+        role="group"
+        aria-label="Filter bookings by year"
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setFilters((prev) => ({ ...prev, selectedYear: 'all' }))
+          }
+          className="ops-tabular inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-semibold cursor-pointer"
+          style={{
+            backgroundColor:
+              filters.selectedYear === 'all'
+                ? 'var(--color-forest-ink)'
+                : 'var(--color-white)',
+            borderColor:
+              filters.selectedYear === 'all'
+                ? 'var(--color-forest-ink)'
+                : 'var(--color-moss)',
+            color:
+              filters.selectedYear === 'all'
+                ? 'var(--color-bone)'
+                : 'var(--color-charcoal)',
+          }}
+        >
+          <span>All</span>
+          <span
+            style={{
+              color:
+                filters.selectedYear === 'all'
+                  ? 'var(--color-vivid-lime)'
+                  : 'var(--color-graphite)',
+            }}
+          >
+            ({bookings.length})
+          </span>
+        </button>
+
+        {availableYears.map((year) => {
+          const active = filters.selectedYear === year;
+          const count = yearCounts.get(year) ?? 0;
+          return (
+            <button
+              key={year}
+              type="button"
+              onClick={() =>
+                setFilters((prev) => ({ ...prev, selectedYear: year }))
+              }
+              className="ops-tabular inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-semibold cursor-pointer"
+              style={{
+                backgroundColor: active
+                  ? 'var(--color-forest-ink)'
+                  : 'var(--color-white)',
+                borderColor: active
+                  ? 'var(--color-forest-ink)'
+                  : 'var(--color-moss)',
+                color: active ? 'var(--color-bone)' : 'var(--color-charcoal)',
+              }}
+            >
+              <span>{year}</span>
+              <span
+                style={{
+                  color: active
+                    ? 'var(--color-vivid-lime)'
+                    : 'var(--color-graphite)',
+                }}
+              >
+                ({count})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search Bar + Filter Trigger */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search
+            size={17}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--color-graphite)' }}
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search ID, guest, phone, property..."
+            aria-label="Search bookings"
+            className="ops-input pl-11 pr-3"
+            style={{ borderRadius: 'var(--radius-search)' }}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setFilterSheetOpen(true)}
+          aria-label={
+            activeFilterCount > 0
+              ? `Open filters (${activeFilterCount} active)`
+              : 'Open filters'
+          }
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[48px] rounded-full border px-3.5 text-[13px] font-semibold cursor-pointer"
+          style={{
+            backgroundColor:
+              activeFilterCount > 0
+                ? 'var(--color-forest-ink)'
+                : 'var(--color-white)',
+            borderColor:
+              activeFilterCount > 0
+                ? 'var(--color-forest-ink)'
+                : 'var(--color-moss)',
+            color:
+              activeFilterCount > 0
+                ? 'var(--color-bone)'
+                : 'var(--color-charcoal)',
+          }}
+        >
+          <SlidersHorizontal
+            size={16}
+            strokeWidth={2}
+            style={{
+              color:
+                activeFilterCount > 0
+                  ? 'var(--color-vivid-lime)'
+                  : 'var(--color-charcoal)',
+            }}
+            aria-hidden="true"
+          />
+          <span>Filter</span>
+          {activeFilterCount > 0 && (
+            <span
+              className="ops-tabular inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
+              style={{
+                backgroundColor: 'var(--color-vivid-lime)',
+                color: 'var(--color-forest-ink)',
+              }}
+            >
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Quick Filter Pills */}
+      <div
+        className="flex items-center gap-2 overflow-x-auto pb-0.5"
+        role="group"
+        aria-label="Quick filter bookings"
+      >
+        {FILTER_OPTIONS.map((filter) => {
+          const active = activeQuickFilter === filter.id;
+          return (
+            <button
+              key={filter.id}
+              type="button"
+              onClick={() =>
+                setFilters((prev) => applyQuickFilter(prev, filter.id))
+              }
+              className="shrink-0 rounded-full border px-3.5 py-2 text-[12px] font-semibold cursor-pointer"
+              style={{
+                backgroundColor: active
+                  ? 'var(--color-forest-ink)'
+                  : 'var(--color-white)',
+                borderColor: active
+                  ? 'var(--color-forest-ink)'
+                  : 'var(--color-moss)',
+                color: active ? 'var(--color-bone)' : 'var(--color-charcoal)',
+              }}
+            >
+              {filter.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Removable Active Filter Chips */}
+      {activeChips.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          aria-label="Active filters"
+        >
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setFilters((prev) => chip.onRemove(prev))}
+              className="ops-pill ops-pill--sage border cursor-pointer"
+              style={{ borderColor: 'var(--color-moss)' }}
+              aria-label={`Remove ${chip.label} filter`}
+            >
+              <span>{chip.label}</span>
+              <X size={13} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...DEFAULT_BOOKING_FILTERS,
+                selectedYear: prev.selectedYear,
+              }))
+            }
+            className="rounded-full px-2.5 py-1 text-[12px] font-semibold cursor-pointer bg-transparent border-0"
+            style={{ color: 'var(--color-forest-ink)' }}
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      {/* Active Selection Bar */}
+      <div
+        className="ops-collapse"
+        data-open={selectionMode}
+        aria-hidden={!selectionMode}
+      >
+        <div>
+          {selectionMode && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border px-3.5 py-2.5"
+              style={{
+                backgroundColor: 'var(--color-forest-ink)',
+                borderColor: 'var(--color-forest-ink)',
+                color: 'var(--color-bone)',
+              }}
+            >
+              <span className="ops-tabular text-[13px] font-semibold">
+                <span style={{ color: 'var(--color-vivid-lime)' }}>
+                  {selectedBookingIds.length}
+                </span>{' '}
+                selected
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSelectAllFiltered}
+                  disabled={filteredBookings.length === 0}
+                  className="ops-pressable ops-tabular rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'rgba(241, 239, 223, 0.14)',
+                    borderColor: 'rgba(241, 239, 223, 0.28)',
+                    color: 'var(--color-bone)',
+                  }}
+                >
+                  Select all ({filteredBookings.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  disabled={selectedBookingIds.length === 0}
+                  className="ops-pressable rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'rgba(241, 239, 223, 0.14)',
+                    borderColor: 'rgba(241, 239, 223, 0.28)',
+                    color: 'var(--color-bone)',
+                  }}
+                >
+                  Clear
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCancelSelectionMode}
+                  className="ops-pressable rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bone)',
+                    borderColor: 'var(--color-bone)',
+                    color: 'var(--color-forest-ink)',
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Result Count, Total Summary & Select Pill */}
+      {!loading && !error && bookings.length > 0 && (
+        <div
+          className="flex items-center justify-between gap-2 rounded-[16px] border px-3.5 py-2.5 text-[12px] font-medium"
+          style={{
+            backgroundColor: 'var(--color-white)',
+            borderColor: 'var(--color-moss)',
+            color: 'var(--color-graphite)',
+          }}
+        >
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="ops-tabular">
+              {hasAnyFilterOrSearch || filters.selectedYear !== 'all' ? (
+                <>
+                  <strong style={{ color: 'var(--color-charcoal)' }}>
+                    {filteredBookings.length}
+                  </strong>{' '}
+                  of {bookings.length}{' '}
+                  {bookings.length === 1 ? 'booking' : 'bookings'}
+                </>
+              ) : (
+                <>
+                  <strong style={{ color: 'var(--color-charcoal)' }}>
+                    {bookings.length}
+                  </strong>{' '}
+                  {bookings.length === 1 ? 'booking' : 'bookings'}
+                </>
+              )}
+            </span>
+
+            {showSummaryTotal && (
+              <span
+                className="ops-tabular text-[13px] font-semibold"
+                style={{ color: 'var(--color-forest-ink)' }}
+              >
+                {formatAed(summaryTotalAmount)}
+              </span>
+            )}
+          </div>
+
+          {!selectionMode && (
+            <button
+              type="button"
+              onClick={handleToggleSelectionMode}
+              disabled={loading || filteredBookings.length === 0}
+              className="ops-pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 min-h-[36px] text-[12px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{
+                backgroundColor: 'var(--color-bone)',
+                borderColor: 'var(--color-moss)',
+                color: 'var(--color-charcoal)',
+              }}
+            >
+              <CheckSquare
+                size={14}
+                strokeWidth={2}
+                style={{ color: 'var(--color-forest-ink)' }}
+                aria-hidden="true"
+              />
+              Select
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Bookings List */}
+      {loading ? (
+        <div
+          className="space-y-3"
+          role="status"
+          aria-label="Loading bookings"
+        >
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="ops-card space-y-3" aria-hidden="true">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ops-skeleton h-6 w-20 rounded-full" />
+                <span className="ops-skeleton h-6 w-28 rounded-full" />
+              </div>
+              <div className="space-y-2">
+                <span className="ops-skeleton block h-5 w-40" />
+                <span className="ops-skeleton block h-3.5 w-60" />
+              </div>
+              <div
+                className="flex items-center justify-between gap-3 border-t pt-3"
+                style={{ borderColor: 'var(--color-moss)' }}
+              >
+                <div className="space-y-1.5">
+                  <span className="ops-skeleton block h-4 w-24" />
+                  <span className="ops-skeleton block h-3 w-20" />
+                </div>
+                <span className="ops-skeleton h-8 w-24 rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="ops-card space-y-3">
+          <div
+            role="alert"
+            className="rounded-[16px] px-4 py-3 text-[13px] font-medium"
+            style={{
+              backgroundColor: 'var(--color-terracotta)',
+              color: 'var(--color-deep-rust)',
+            }}
+          >
+            {error}
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="ops-btn-secondary w-full"
+          >
+            <RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : filteredBookings.length === 0 ? (
+        <div className="ops-card py-8 text-center space-y-3">
+          <div className="space-y-1">
+            <p
+              className="text-[15px] font-semibold"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              {bookings.length === 0
+                ? 'No bookings yet'
+                : 'No matching bookings'}
+            </p>
+            <p
+              className="text-[13px]"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              {bookings.length === 0
+                ? 'Tap + New Booking to record your first reservation.'
+                : 'Try adjusting your search or filters.'}
+            </p>
+          </div>
+
+          {(hasAnyFilterOrSearch || hasBookingsInOtherYears) && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {hasBookingsInOtherYears && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFilters((prev) => ({ ...prev, selectedYear: 'all' }))
+                  }
+                  className="ops-btn-primary px-5 min-h-[42px] text-[13px]"
+                >
+                  View All Years
+                </button>
+              )}
+              {bookings.length > 0 && hasAnyFilterOrSearch && (
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="ops-btn-secondary px-5 min-h-[42px] text-[13px]"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredBookings.map((item) => (
+            <BookingCard
+              key={item.id}
+              booking={item}
+              tightTurnovers={tightTurnoversByBookingId.get(item.id)}
+              knownPropertyCodes={knownPropertyCodes}
+              onSelect={handleSelectBooking}
+              selectionMode={selectionMode}
+              selected={selectedIdSet.has(item.id)}
+              onToggleSelect={handleToggleSelect}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Sticky Bottom Bulk Action Bar */}
+      {selectionMode && (
+        <div
+          className="ops-animate-bar-up fixed inset-x-0 z-30 border-t px-4 py-3"
+          style={{
+            bottom: 'calc(var(--bottom-nav-height) + var(--safe-bottom))',
+            backgroundColor: 'var(--color-white)',
+            borderColor: 'var(--color-moss)',
+          }}
+        >
+          <div className="mx-auto max-w-[430px] flex items-center justify-between gap-3">
+            <span
+              className="ops-tabular text-[13px] font-semibold"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              {selectedBookingIds.length}{' '}
+              {selectedBookingIds.length === 1 ? 'booking' : 'bookings'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setBulkEditOpen(true)}
+              disabled={selectedBookingIds.length === 0}
+              className="ops-btn-primary ops-tabular px-5 min-h-[44px] text-[14px]"
+            >
+              Bulk Edit ({selectedBookingIds.length})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {filterSheetOpen && (
+        <BookingFilterSheet
+          initialFilters={filters}
+          bookings={bookings}
+          searchQuery={searchQuery}
+          properties={properties}
+          dayTypes={dayTypes}
+          onApply={setFilters}
+          onClose={() => setFilterSheetOpen(false)}
+        />
+      )}
+
+      {bulkEditOpen && selectedBookings.length > 0 && (
+        <BulkEditBookingsSheet
+          selectedBookings={selectedBookings}
+          dayTypes={dayTypes}
+          onDayTypesChanged={handleDayTypesChanged}
+          onApplied={async () => {
+            await reloadAfterSpecialDaysOrBulk();
+            handleCancelSelectionMode();
+          }}
+          onClose={() => setBulkEditOpen(false)}
+        />
+      )}
+
+      {sheetOpen && user && (
+        <BookingFormSheet
+          initialBooking={editingBooking}
+          properties={properties}
+          currentUserId={user.id}
+          dayTypes={dayTypes}
+          specialDays={specialDays}
+          onDayTypesChanged={handleDayTypesChanged}
+          onClose={() => setSheetOpen(false)}
+          onBookingSaved={handleBookingSaved}
+          onBookingDeleted={handleBookingDeleted}
+        />
+      )}
+    </section>
+  );
+}

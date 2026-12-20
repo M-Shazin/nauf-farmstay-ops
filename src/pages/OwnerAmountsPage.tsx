@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ChevronRight,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { fetchBookingById } from '../lib/bookings';
+import { formatAed } from '../lib/format';
+import {
+  assignPropertyOwner,
+  buildOwnerAmountsViewModel,
+  createOwner,
+  createOwnerTransfer,
+  fetchOwnerAmountsDataset,
+  releaseOwnerPrepaidDate,
+} from '../lib/ownerAmounts';
+import { useToast } from '../lib/toast';
+import type { UserRole } from '../types/auth';
+import type { BookingListItem } from '../types/bookings';
+import type {
+  CreateOwnerTransferInput,
+  OwnerAmountsDataset,
+  OwnerRecord,
+} from '../types/ownerAmounts';
+import { BookingFormSheet } from '../components/BookingFormSheet';
+import { ManageOwnersSheet } from '../components/ManageOwnersSheet';
+import { PropertyOwnerDetailView } from '../components/PropertyOwnerDetailView';
+
+interface OwnerAmountsPageProps {
+  role: UserRole;
+}
+
+const EMPTY_DATASET: OwnerAmountsDataset = {
+  properties: [],
+  owners: [],
+  propertyInternals: [],
+  nonCancelledBookings: [],
+  payouts: [],
+  transfers: [],
+  prepaidDates: [],
+};
+
+export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [dataset, setDataset] = useState<OwnerAmountsDataset>(EMPTY_DATASET);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(
+    null
+  );
+  const [showManageOwnersSheet, setShowManageOwnersSheet] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<BookingListItem | null>(
+    null
+  );
+  const [loadingBookingId, setLoadingBookingId] = useState<string | null>(null);
+
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (role !== 'ceo') return;
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const next = await fetchOwnerAmountsDataset();
+        setDataset(next);
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to load owner payout data.';
+        if (silent) {
+          toast.warning(message);
+        } else {
+          setError(message);
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [role, toast]
+  );
+
+  useEffect(() => {
+    if (role === 'ceo') {
+      void loadData();
+    }
+  }, [role, loadData]);
+
+  const viewModel = useMemo(
+    () => buildOwnerAmountsViewModel(dataset),
+    [dataset]
+  );
+
+  const selectedPropertySummary = useMemo(() => {
+    if (!selectedPropertyId) return null;
+    return (
+      viewModel.propertySummaries.find(
+        (s) => s.property.id === selectedPropertyId
+      ) ?? null
+    );
+  }, [selectedPropertyId, viewModel.propertySummaries]);
+
+  const handleCreateOwner = useCallback(
+    async (name: string): Promise<OwnerRecord> => {
+      const created = await createOwner(name);
+      setDataset((prev) => ({
+        ...prev,
+        owners: [...prev.owners, created].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        ),
+      }));
+      return created;
+    },
+    []
+  );
+
+  const handleAssignOwner = useCallback(
+    async (propertyId: string, ownerId: string | null, ownerName: string) => {
+      const saved = await assignPropertyOwner(propertyId, ownerId, ownerName);
+      setDataset((prev) => {
+        const exists = prev.propertyInternals.some(
+          (row) => row.property_id === propertyId
+        );
+        return {
+          ...prev,
+          propertyInternals: exists
+            ? prev.propertyInternals.map((row) =>
+                row.property_id === propertyId ? saved : row
+              )
+            : [...prev.propertyInternals, saved],
+        };
+      });
+    },
+    []
+  );
+
+  const handleCreateTransfer = useCallback(
+    async (input: CreateOwnerTransferInput) => {
+      const { transfer, payouts, prepaidDates, matchedPrepaidUpdates } =
+        await createOwnerTransfer(input);
+      setDataset((prev) => {
+        const updatedPayoutsByBooking = new Map(
+          prev.payouts.map((p) => [p.booking_id, p])
+        );
+        for (const payout of payouts) {
+          updatedPayoutsByBooking.set(payout.booking_id, payout);
+        }
+
+        const matchedMap = new Map(matchedPrepaidUpdates.map((u) => [u.id, u]));
+        const nextPrepaidDates = [
+          ...prev.prepaidDates.map((item) => {
+            const match = matchedMap.get(item.id);
+            if (!match) return item;
+            return {
+              ...item,
+              matched_booking_id: match.booking_id,
+              matched_booking_code: match.booking_code,
+              matched_at: match.matched_at,
+            };
+          }),
+          ...prepaidDates,
+        ];
+
+        return {
+          ...prev,
+          transfers: [transfer, ...prev.transfers],
+          payouts: Array.from(updatedPayoutsByBooking.values()),
+          prepaidDates: nextPrepaidDates,
+        };
+      });
+    },
+    []
+  );
+
+  const handleReleasePrepaidDate = useCallback(
+    async (prepaidDateId: string) => {
+      const released = await releaseOwnerPrepaidDate(prepaidDateId);
+      setDataset((prev) => ({
+        ...prev,
+        prepaidDates: prev.prepaidDates.filter((p) => p.id !== released.id),
+      }));
+      toast.success(
+        `Released ${formatAed(released.allocated_amount)} back to Balance with Owner.`
+      );
+    },
+    [toast]
+  );
+
+  const handleOpenBooking = useCallback(
+    async (bookingId: string) => {
+      setLoadingBookingId(bookingId);
+      try {
+        const full = await fetchBookingById(bookingId);
+        setEditingBooking(full);
+      } catch (err) {
+        toast.warning(
+          err instanceof Error ? err.message : 'Unable to open booking.'
+        );
+      } finally {
+        setLoadingBookingId(null);
+      }
+    },
+    [toast]
+  );
+
+  if (role !== 'ceo') {
+    return (
+      <section className="px-4 pt-5 pb-4">
+        <div
+          role="alert"
+          className="rounded-[20px] p-4 space-y-2 border"
+          style={{
+            backgroundColor: 'var(--color-terracotta)',
+            borderColor: 'var(--color-deep-rust)',
+            color: 'var(--color-deep-rust)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <ShieldAlert size={18} strokeWidth={2} aria-hidden="true" />
+            <h1 className="text-[16px] font-semibold">Access Restricted</h1>
+          </div>
+          <p className="text-[14px] leading-relaxed">
+            Owner Amounts are strictly restricted to CEO accounts.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      {selectedPropertySummary && user ? (
+        <PropertyOwnerDetailView
+          key={selectedPropertySummary.property.id}
+          summary={selectedPropertySummary}
+          loadingBookingId={loadingBookingId}
+          onBack={() => setSelectedPropertyId(null)}
+          onOpenBooking={handleOpenBooking}
+          onCreateTransfer={handleCreateTransfer}
+          onReleasePrepaidDate={handleReleasePrepaidDate}
+        />
+      ) : (
+        <section className="pb-4 space-y-4">
+      {/* Top Forest Ink Summary Band */}
+      <header
+        className="px-4 pt-5 pb-5 space-y-4"
+        style={{ backgroundColor: 'var(--color-forest-ink)' }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="ops-screen-title ops-screen-title--on-forest">
+            Owner Amounts
+          </h1>
+          <span
+            className="ops-pill"
+            style={{
+              backgroundColor: 'rgba(232, 254, 133, 0.14)',
+              color: 'var(--color-vivid-lime)',
+              border: '1px solid rgba(232, 254, 133, 0.35)',
+            }}
+          >
+            <ShieldCheck size={13} strokeWidth={2} aria-hidden="true" />
+            CEO Only
+          </span>
+        </div>
+
+        {/* Summary KPI: Total Pending Payments */}
+        <div
+          className="flex items-center justify-between rounded-[20px] border px-4 py-3"
+          style={{
+            backgroundColor: 'rgba(241, 239, 223, 0.08)',
+            borderColor: 'rgba(195, 205, 167, 0.25)',
+          }}
+        >
+          <span
+            className="text-[13px] font-medium"
+            style={{ color: 'var(--color-bone)', opacity: 0.85 }}
+          >
+            Total Pending Payments
+          </span>
+          <span
+            className="ops-tabular text-[22px] font-medium tracking-[-0.02em]"
+            style={{ color: 'var(--color-bone)' }}
+          >
+            {loading ? '—' : viewModel.totalPendingPayments}
+          </span>
+        </div>
+      </header>
+
+      <div className="px-4 space-y-4">
+        {/* Manage Owners Action Directly Above Property Cards */}
+        <button
+          type="button"
+          onClick={() => setShowManageOwnersSheet(true)}
+          disabled={loading}
+          className="ops-btn-secondary w-full"
+        >
+          <Users size={16} strokeWidth={2} aria-hidden="true" />
+          Manage Owners
+        </button>
+
+        {/* Property Cards List */}
+        {loading ? (
+          <div className="ops-card py-8 text-center">
+            <p
+              className="text-[14px] font-medium"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              Loading owner amounts...
+            </p>
+          </div>
+        ) : error ? (
+          <div className="ops-card space-y-3">
+            <div
+              role="alert"
+              className="rounded-[16px] px-4 py-3 text-[13px] font-medium"
+              style={{
+                backgroundColor: 'var(--color-terracotta)',
+                color: 'var(--color-deep-rust)',
+              }}
+            >
+              {error}
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="ops-btn-secondary w-full"
+            >
+              <RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" />
+              Retry
+            </button>
+          </div>
+        ) : viewModel.propertySummaries.length === 0 ? (
+          <div className="ops-card py-8 text-center space-y-1.5">
+            <p
+              className="text-[15px] font-semibold"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              No properties found
+            </p>
+            <p
+              className="text-[13px]"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              Properties from the catalog will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {viewModel.propertySummaries.map((summary) => {
+              const hasPending = summary.pendingCount > 0;
+
+              return (
+                <button
+                  key={summary.property.id}
+                  type="button"
+                  onClick={() => setSelectedPropertyId(summary.property.id)}
+                  className="ops-card flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h2
+                      className="truncate text-[16px] font-semibold leading-snug"
+                      style={{ color: 'var(--color-charcoal)' }}
+                    >
+                      {summary.property.name}
+                    </h2>
+                    <p
+                      className="truncate text-[13px] font-medium"
+                      style={{ color: 'var(--color-graphite)' }}
+                    >
+                      {summary.ownerName ?? 'No owner assigned'}
+                    </p>
+                    {summary.unallocatedCredit > 0 && (
+                      <div className="pt-0.5">
+                        <span className="ops-pill ops-pill--sage ops-tabular">
+                          Credit: {formatAed(summary.unallocatedCredit)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={`ops-pill ops-tabular ${
+                        hasPending ? 'ops-pill--peach' : 'ops-pill--sage'
+                      }`}
+                    >
+                      {summary.pendingCount} Pending
+                    </span>
+                    <ChevronRight
+                      size={18}
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--color-graphite)' }}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Manage Owners Sheet */}
+      {showManageOwnersSheet && (
+        <ManageOwnersSheet
+          owners={dataset.owners}
+          properties={dataset.properties}
+          propertyInternals={dataset.propertyInternals}
+          onClose={() => setShowManageOwnersSheet(false)}
+          onCreateOwner={handleCreateOwner}
+          onAssignOwner={handleAssignOwner}
+        />
+      )}
+    </section>
+      )}
+
+      {/* Booking Form Sheet (layered above detail view) */}
+      {editingBooking && user && (
+        <BookingFormSheet
+          initialBooking={editingBooking}
+          properties={dataset.properties}
+          currentUserId={user.id}
+          onClose={() => {
+            setEditingBooking(null);
+            void loadData(true);
+          }}
+          onBookingSaved={() => {
+            void loadData(true);
+          }}
+          onBookingDeleted={() => {
+            setEditingBooking(null);
+            void loadData(true);
+          }}
+        />
+      )}
+    </>
+  );
+}
