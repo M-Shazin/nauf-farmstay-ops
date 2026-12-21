@@ -75,3 +75,23 @@ Calm, high-speed internal operations app built on the exact **Arva Editorial** b
 ### 4. CEO-Only "Owner Amounts" Dashboard
 - Opens with a **Forest Ink (`#07503f`)** top summary band displaying `Total Customer Revenue`, `Total Owner Payouts`, and `Net Margin` (highlighted in **Vivid Lime (`#e8fe85`)**). This distinct dark band visually signals private CEO-only financial data.
 - Bookings missing an `owner_amount` pin to the top with a **Peach (`#fceace`)** `"Set Owner Amount"` action pill so nothing gets missed.
+
+---
+
+## Tablet & Desktop Architecture (`≥768px`)
+
+The app scales smoothly from phones to tablets and laptops while preserving every Arva Editorial Ops surface rule (**zero `box-shadow`**, **zero glassmorphism**, `1px` Moss borders, Vivid Lime strictly on Forest Ink):
+
+### Responsive Breakpoint Tiers
+- **Mobile (`<768px`):** Unchanged mobile-first PWA (`430px` focused canvas, fixed Forest Ink `BottomNav`, full-screen sheets, bottom-anchored drawers, safe-area insets).
+- **Tablet (`768px–1023px`, `md`):** Fixed bottom nav is hidden and replaced by a collapsible left **Bone (`#f1efdf`) Icon-Rail Sidebar** (`72px` collapsed by default, expandable to `240px`) framing a **Pure White (`#ffffff`)** rounded workspace canvas (`24px` radius, `1px solid #c3cda7` Moss border). Pages use 2-column card grids and 2-pane splits.
+- **Laptop / Desktop (`≥1024px`, `lg` / `xl`):** Expanded collapsible Bone sidebar (`240px`, collapsible to `72px`) + Pure White rounded workspace stage (fluid up to `1600px` centered). User Profile moves into a bottom-left sidebar profile card.
+
+### Desktop Surface & Interaction Rules
+- **Outer Shell & Sidebar:** Bone (`#f1efdf`). Active navigation items use Forest Ink (`#07503f`) pills with Bone labels and Vivid Lime (`#e8fe85`) icons.
+- **Workspace Stage:** Pure White (`#ffffff`), `24px` border-radius, `1px solid #c3cda7` Moss border. Inner cards use Pure White with `1px` Moss borders or subtle Bone (`#f1efdf`) surfaces for toolbars, KPI blocks, and table headers.
+- **Hover States (`@media (hover: hover)`):** Flat border transitions (`Moss` → `Forest Ink`) and subtle surface shifts (`Pure White` → `Bone` or `Sage`) only—never shadows or blur.
+- **Data Tables (`.ops-table`):** Bone sticky header strip, `1px` Moss row hairlines, `tabular-nums` right-aligned currency columns, and clean hover tinting on clickable rows.
+- **Adaptive Overlays:**
+  - **Major Forms (`BookingFormSheet`, `PropertyFormSheet`, `AddOwnerTransferDrawer`, `ManageOwnersSheet`):** Right-anchored Slide-Over Panels (`640px–1060px`) over a flat dark scrim (`rgba(33, 37, 41, 0.45)`), with a `1px` Moss left border. On `≥1024px`, `BookingFormSheet` displays Details (left) and Payments (right) side-by-side simultaneously.
+  - **Utility & Action Drawers (`AddPaymentDrawer`, `BlockDatesDrawer`, `BookingFilterSheet`, `BookingsSortSheet`, `BulkEditBookingsSheet`, `ManageDayTypesSheet`, `AvailabilityCalendarSheet`, `PropertySelect`, Edit Owner Amount):** Centered modal dialogs (`440px–600px`, `20px` radius, `1px` Moss border).

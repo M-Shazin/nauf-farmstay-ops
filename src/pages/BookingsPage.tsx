@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   CheckSquare,
+  LayoutGrid,
   Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Table2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useIsDesktop, useIsTabletOrUp } from '../lib/mediaQuery';
 import { computeBookingListTurnovers } from '../lib/availability';
 import { fetchBookings, fetchProperties } from '../lib/bookings';
 import {
@@ -35,6 +38,7 @@ import type {
 } from '../types/bookings';
 import type { UserRole } from '../types/auth';
 import { BookingCard } from '../components/BookingCard';
+import { BookingsTable } from '../components/BookingsTable';
 import { BookingFilterSheet } from '../components/BookingFilterSheet';
 import { BookingFormSheet } from '../components/BookingFormSheet';
 import { BookingsSortSheet } from '../components/BookingsSortSheet';
@@ -75,6 +79,11 @@ export function BookingsPage({ role }: BookingsPageProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingBooking, setEditingBooking] =
     useState<BookingListItem | null>(null);
+  const isDesktop = useIsDesktop();
+  const isTabletOrUp = useIsTabletOrUp();
+  const [desktopViewMode, setDesktopViewMode] = useState<'table' | 'cards'>(
+    'table'
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -222,6 +231,32 @@ export function BookingsPage({ role }: BookingsPageProps) {
     return filteredBookings.reduce((sum, b) => sum + b.total_paid, 0);
   }, [filteredBookings, showSummaryTotal]);
 
+  const desktopKpis = useMemo(() => {
+    let pendingBalanceCount = 0;
+    let pendingBalanceSum = 0;
+    let fullyPaidCount = 0;
+    let totalActiveValue = 0;
+
+    for (const b of filteredBookings) {
+      if (b.status === 'cancelled') continue;
+      totalActiveValue += b.customer_amount;
+      if (b.status === 'pending' || b.pending_balance > 0) {
+        pendingBalanceCount += 1;
+        pendingBalanceSum += Math.max(0, b.pending_balance);
+      } else {
+        fullyPaidCount += 1;
+      }
+    }
+
+    return {
+      totalCount: filteredBookings.length,
+      pendingBalanceCount,
+      pendingBalanceSum,
+      fullyPaidCount,
+      totalActiveValue,
+    };
+  }, [filteredBookings]);
+
   function handleOpenNew() {
     setEditingBooking(null);
     setSheetOpen(true);
@@ -297,7 +332,7 @@ export function BookingsPage({ role }: BookingsPageProps) {
 
   return (
     <section
-      className={`px-4 pt-5 space-y-3.5 ${selectionMode ? 'pb-24' : 'pb-4'}`}
+      className={`px-4 md:px-6 lg:px-8 pt-5 md:pt-6 space-y-3.5 md:space-y-4 ${selectionMode ? 'pb-24' : 'pb-4'}`}
     >
       <header className="flex items-center justify-between gap-3">
         <div>
@@ -313,7 +348,7 @@ export function BookingsPage({ role }: BookingsPageProps) {
         <button
           type="button"
           onClick={handleOpenNew}
-          className="ops-btn-primary px-4 py-2.5 min-h-[44px] text-[14px]"
+          className="ops-btn-primary px-4 md:px-5 py-2.5 min-h-[44px] text-[14px]"
         >
           <Plus
             size={18}
@@ -324,6 +359,132 @@ export function BookingsPage({ role }: BookingsPageProps) {
           New Booking
         </button>
       </header>
+
+      {/* Desktop & Tablet 4-Stat Executive KPI Strip */}
+      {!loading && !error && (
+        <div
+          className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-3"
+          aria-label="Bookings summary metrics"
+        >
+          <div className="ops-card space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-[0.05em]"
+                style={{ color: 'var(--color-graphite)' }}
+              >
+                Bookings
+              </span>
+              <span
+                className="ops-pill ops-tabular text-[11px] py-0.5 px-2"
+                style={{
+                  backgroundColor: 'var(--color-bone)',
+                  color: 'var(--color-graphite)',
+                  border: '1px solid var(--color-moss)',
+                }}
+              >
+                {filters.selectedYear === 'all'
+                  ? 'All Years'
+                  : filters.selectedYear}
+              </span>
+            </div>
+            <div
+              className="ops-tabular text-[26px] font-light tracking-[-0.03em] leading-tight"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              {desktopKpis.totalCount}
+            </div>
+            <p
+              className="ops-tabular text-[12px] font-medium"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              of {bookings.length} total records
+            </p>
+          </div>
+
+          <div className="ops-card space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-[0.05em]"
+                style={{ color: 'var(--color-graphite)' }}
+              >
+                Pending Balance
+              </span>
+              <span className="ops-pill ops-pill--peach ops-tabular text-[11px] py-0.5 px-2">
+                {desktopKpis.pendingBalanceCount} open
+              </span>
+            </div>
+            <div
+              className="ops-tabular text-[26px] font-light tracking-[-0.03em] leading-tight"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              {formatAed(desktopKpis.pendingBalanceSum)}
+            </div>
+            <p
+              className="text-[12px] font-medium"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              Remaining to collect
+            </p>
+          </div>
+
+          <div className="ops-card space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-[0.05em]"
+                style={{ color: 'var(--color-graphite)' }}
+              >
+                Fully Paid
+              </span>
+              <span className="ops-pill ops-pill--sage ops-tabular text-[11px] py-0.5 px-2">
+                Settled
+              </span>
+            </div>
+            <div
+              className="ops-tabular text-[26px] font-light tracking-[-0.03em] leading-tight"
+              style={{ color: 'var(--color-forest-ink)' }}
+            >
+              {desktopKpis.fullyPaidCount}
+            </div>
+            <p
+              className="text-[12px] font-medium"
+              style={{ color: 'var(--color-graphite)' }}
+            >
+              Zero balance remaining
+            </p>
+          </div>
+
+          <div
+            className="rounded-[20px] border p-4 space-y-1.5"
+            style={{
+              backgroundColor: 'var(--color-forest-ink)',
+              borderColor: 'var(--color-forest-ink)',
+              color: 'var(--color-bone)',
+            }}
+          >
+            <span
+              className="block text-[11px] font-semibold uppercase tracking-[0.05em]"
+              style={{ color: 'var(--color-bone)', opacity: 0.8 }}
+            >
+              Active Booking Value
+            </span>
+            <div
+              className="ops-tabular text-[26px] font-light tracking-[-0.03em] leading-tight"
+              style={{ color: 'var(--color-vivid-lime)' }}
+            >
+              {formatAed(desktopKpis.totalActiveValue)}
+            </div>
+            <p
+              className="text-[12px] font-medium"
+              style={{ color: 'var(--color-bone)', opacity: 0.78 }}
+            >
+              Excludes cancelled bookings
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Responsive Filter & Search Toolbar Container */}
+      <div className="space-y-3 md:rounded-[20px] md:border md:border-[var(--color-moss)] md:bg-[var(--color-bone)] md:p-3.5">
 
       {/* Horizontal Scrollable Year Selector Pill Row */}
       <div
@@ -538,6 +699,7 @@ export function BookingsPage({ role }: BookingsPageProps) {
           </button>
         </div>
       )}
+      </div>
 
       {/* Active Selection Bar */}
       <div
@@ -651,6 +813,55 @@ export function BookingsPage({ role }: BookingsPageProps) {
 
           {!selectionMode && (
             <div className="flex shrink-0 items-center gap-1.5">
+              {/* Desktop Table / Cards View Switcher */}
+              <div
+                className="hidden lg:inline-flex items-center rounded-full border p-0.5 mr-1"
+                style={{
+                  backgroundColor: 'var(--color-bone)',
+                  borderColor: 'var(--color-moss)',
+                }}
+                role="group"
+                aria-label="Bookings layout view"
+              >
+                {(
+                  [
+                    { id: 'table', label: 'Table', Icon: Table2 },
+                    { id: 'cards', label: 'Cards', Icon: LayoutGrid },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = desktopViewMode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setDesktopViewMode(id)}
+                      aria-pressed={active}
+                      className="inline-flex items-center gap-1.5 rounded-full border-0 px-3 py-1 text-[12px] font-semibold cursor-pointer transition-colors duration-150"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--color-forest-ink)'
+                          : 'transparent',
+                        color: active
+                          ? 'var(--color-bone)'
+                          : 'var(--color-graphite)',
+                      }}
+                    >
+                      <Icon
+                        size={13}
+                        strokeWidth={2}
+                        style={{
+                          color: active
+                            ? 'var(--color-vivid-lime)'
+                            : 'var(--color-graphite)',
+                        }}
+                        aria-hidden="true"
+                      />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setSortSheetOpen(true)}
@@ -811,8 +1022,18 @@ export function BookingsPage({ role }: BookingsPageProps) {
             </div>
           )}
         </div>
+      ) : isDesktop && desktopViewMode === 'table' ? (
+        <BookingsTable
+          bookings={filteredBookings}
+          tightTurnoversByBookingId={tightTurnoversByBookingId}
+          knownPropertyCodes={knownPropertyCodes}
+          onSelect={handleSelectBooking}
+          selectionMode={selectionMode}
+          selectedIdSet={selectedIdSet}
+          onToggleSelect={handleToggleSelect}
+        />
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-3.5">
           {filteredBookings.map((item) => (
             <BookingCard
               key={item.id}
@@ -831,14 +1052,16 @@ export function BookingsPage({ role }: BookingsPageProps) {
       {/* Sticky Bottom Bulk Action Bar */}
       {selectionMode && (
         <div
-          className="ops-animate-bar-up fixed inset-x-0 z-30 border-t px-4 py-3"
+          className="ops-animate-bar-up fixed inset-x-0 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:bottom-5 z-30 border-t md:border px-4 md:px-5 py-3 md:rounded-full"
           style={{
-            bottom: 'calc(var(--bottom-nav-height) + var(--safe-bottom))',
+            bottom: isTabletOrUp
+              ? undefined
+              : 'calc(var(--bottom-nav-height) + var(--safe-bottom))',
             backgroundColor: 'var(--color-white)',
             borderColor: 'var(--color-moss)',
           }}
         >
-          <div className="mx-auto max-w-[430px] flex items-center justify-between gap-3">
+          <div className="mx-auto max-w-[430px] md:max-w-none md:min-w-[340px] flex items-center justify-between gap-4">
             <span
               className="ops-tabular text-[13px] font-semibold"
               style={{ color: 'var(--color-charcoal)' }}

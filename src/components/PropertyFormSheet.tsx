@@ -293,6 +293,8 @@ export function PropertyFormSheet({
       zIndex={50}
       animationClass="ops-animate-push-in"
       backgroundColor="var(--color-bone)"
+      desktopWidthClass="md:w-[min(740px,92vw)]"
+      onBackdropClick={onClose}
       role="dialog"
       ariaModal
       ariaLabel={isEditing ? 'Edit Property' : 'New Property'}
@@ -308,7 +310,7 @@ export function PropertyFormSheet({
           paddingTop: 'max(12px, env(safe-area-inset-top))',
         }}
       >
-        <div className="mx-auto flex max-w-[430px] items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[430px] md:max-w-none md:px-2 items-center justify-between gap-3">
           <h2 className="ops-screen-title text-[26px]">
             {isEditing ? 'Edit Property' : 'New Property'}
           </h2>
@@ -333,7 +335,7 @@ export function PropertyFormSheet({
         onSubmit={(e) => void handleSubmit(e)}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 pt-4"
       >
-        <div className="mx-auto max-w-[430px] space-y-4">
+        <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-4">
           {error && (
             <div
               role="alert"
@@ -938,7 +940,7 @@ export function PropertyFormSheet({
             : 'max(14px, var(--safe-bottom))',
         }}
       >
-        <div className="mx-auto max-w-[430px]">
+        <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 md:flex md:justify-end">
           <button
             type="submit"
             form="property-form"

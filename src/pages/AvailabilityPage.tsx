@@ -6,7 +6,9 @@ import {
   ChevronRight,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import {
@@ -76,6 +78,7 @@ export function AvailabilityPage() {
   const [loadingProps, setLoadingProps] = useState(true);
   const [propsError, setPropsError] = useState<string | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
+  const [propertySearch, setPropertySearch] = useState('');
 
   const [propertyBookings, setPropertyBookings] = useState<
     PropertyBookingSlot[]
@@ -115,6 +118,16 @@ export function AvailabilityPage() {
     () => properties.filter((p) => p.is_active !== false),
     [properties]
   );
+
+  const filteredSidebarProperties = useMemo(() => {
+    const q = propertySearch.trim().toLowerCase();
+    if (!q) return activeProperties;
+    return activeProperties.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.property_code ?? '').toLowerCase().includes(q)
+    );
+  }, [activeProperties, propertySearch]);
 
   const selectedProperty = useMemo(
     () => properties.find((p) => p.id === selectedPropertyId) ?? null,
@@ -353,7 +366,7 @@ export function AvailabilityPage() {
           : { label: 'Available', className: 'ops-pill ops-pill--sage' };
 
   return (
-    <section className="px-4 pt-5 pb-4 space-y-3.5">
+    <section className="px-4 md:px-6 lg:px-8 pt-5 md:pt-6 pb-4 space-y-3.5 md:space-y-5">
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -373,7 +386,7 @@ export function AvailabilityPage() {
               setBlockDrawerRangeMode(true);
               setBlockDrawerOpen(true);
             }}
-            className="ops-btn-secondary shrink-0 px-3.5 py-2 min-h-[42px] text-[13px]"
+            className="ops-btn-secondary shrink-0 px-3.5 md:px-4 py-2 min-h-[42px] text-[13px]"
           >
             <CalendarRange size={16} strokeWidth={2} aria-hidden="true" />
             Block Range
@@ -381,14 +394,10 @@ export function AvailabilityPage() {
         )}
       </header>
 
-      {/* Property Selector */}
+      {/* Property Selector & Calendar Workspace */}
       {loadingProps ? (
-        <div className="space-y-3" role="status" aria-label="Loading properties">
-          <div className="ops-card space-y-2.5" aria-hidden="true">
-            <span className="ops-skeleton block h-3.5 w-20" />
-            <span className="ops-skeleton block h-12 w-full rounded-[16px]" />
-          </div>
-          <div className="ops-card space-y-3" aria-hidden="true">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4" role="status" aria-label="Loading properties">
+          <div className="ops-card md:col-span-7 space-y-3" aria-hidden="true">
             <div className="flex items-center justify-between">
               <span className="ops-skeleton h-9 w-9 rounded-full" />
               <span className="ops-skeleton h-5 w-32" />
@@ -398,10 +407,15 @@ export function AvailabilityPage() {
               {Array.from({ length: 28 }).map((_, i) => (
                 <span
                   key={i}
-                  className="ops-skeleton h-11 rounded-[12px]"
+                  className="ops-skeleton h-11 md:h-14 rounded-[12px]"
                 />
               ))}
             </div>
+          </div>
+          <div className="ops-card md:col-span-5 space-y-3" aria-hidden="true">
+            <span className="ops-skeleton block h-5 w-36" />
+            <span className="ops-skeleton block h-11 w-full rounded-full" />
+            <span className="ops-skeleton block h-24 w-full rounded-[14px]" />
           </div>
         </div>
       ) : propsError ? (
@@ -419,15 +433,132 @@ export function AvailabilityPage() {
           <button
             type="button"
             onClick={() => void loadProperties()}
-            className="ops-btn-secondary w-full"
+            className="ops-btn-secondary w-full md:w-auto"
           >
             <RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" />
             Retry
           </button>
         </div>
       ) : (
-        <>
-          <div className="ops-card space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
+          {/* Desktop 3-Pane Left Column: Searchable Property List (≥1280px) */}
+          <aside
+            aria-label="Properties list"
+            className="hidden xl:flex xl:col-span-3 xl:sticky xl:top-5 flex-col ops-card p-3.5 space-y-3 max-h-[calc(100dvh-140px)]"
+            style={{ backgroundColor: 'var(--color-bone)' }}
+          >
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span
+                className="text-[12px] font-semibold uppercase tracking-wide"
+                style={{ color: 'var(--color-graphite)' }}
+              >
+                Properties
+              </span>
+              <span
+                className="ops-tabular rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--color-white)',
+                  border: '1px solid var(--color-moss)',
+                  color: 'var(--color-charcoal)',
+                }}
+              >
+                {activeProperties.length}
+              </span>
+            </div>
+
+            <div className="relative">
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--color-graphite)' }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={propertySearch}
+                onChange={(e) => setPropertySearch(e.target.value)}
+                placeholder="Filter properties..."
+                aria-label="Filter properties"
+                className="ops-input min-h-[40px] py-2 pl-9 pr-8 text-[13px]"
+                style={{ borderRadius: 'var(--radius-search)' }}
+              />
+              {propertySearch && (
+                <button
+                  type="button"
+                  onClick={() => setPropertySearch('')}
+                  aria-label="Clear property filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full border-0 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bone)',
+                    color: 'var(--color-graphite)',
+                  }}
+                >
+                  <X size={13} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1.5 pr-0.5">
+              {filteredSidebarProperties.length === 0 ? (
+                <p
+                  className="py-6 text-center text-[12px]"
+                  style={{ color: 'var(--color-graphite)' }}
+                >
+                  No matching properties.
+                </p>
+              ) : (
+                filteredSidebarProperties.map((prop) => {
+                  const isSelected = prop.id === selectedPropertyId;
+                  return (
+                    <button
+                      key={prop.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPropertyId(prop.id);
+                        setConfirmingUnblockId(null);
+                      }}
+                      aria-pressed={isSelected}
+                      className="ops-pressable flex w-full items-center justify-between gap-2 rounded-[14px] border px-3 py-2.5 text-left cursor-pointer transition-colors duration-150"
+                      style={{
+                        backgroundColor: isSelected
+                          ? 'var(--color-forest-ink)'
+                          : 'var(--color-white)',
+                        borderColor: isSelected
+                          ? 'var(--color-forest-ink)'
+                          : 'var(--color-moss)',
+                        color: isSelected
+                          ? 'var(--color-bone)'
+                          : 'var(--color-charcoal)',
+                      }}
+                    >
+                      <span className="truncate text-[13px] font-semibold">
+                        {prop.name}
+                      </span>
+                      {prop.property_code && (
+                        <span
+                          className="ops-tabular shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                          style={{
+                            backgroundColor: isSelected
+                              ? 'rgba(232, 254, 133, 0.16)'
+                              : 'var(--color-bone)',
+                            color: isSelected
+                              ? 'var(--color-vivid-lime)'
+                              : 'var(--color-graphite)',
+                          }}
+                        >
+                          {prop.property_code}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+
+          {/* Center Column: Property Selector (<xl) + Monthly Calendar */}
+          <div className="md:col-span-7 xl:col-span-5 space-y-3.5">
+          <div className="ops-card space-y-2 xl:hidden">
             <label
               htmlFor="availability-property"
               className="block text-[12px] font-semibold uppercase tracking-wide"
@@ -449,6 +580,27 @@ export function AvailabilityPage() {
 
           {/* Monthly Calendar Card */}
           <div className="ops-card space-y-3">
+            {selectedProperty && (
+              <div className="hidden xl:flex items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--color-moss)' }}>
+                <div className="min-w-0">
+                  <div className="truncate text-[15px] font-semibold" style={{ color: 'var(--color-charcoal)' }}>
+                    {selectedProperty.name}
+                  </div>
+                </div>
+                {selectedProperty.property_code && (
+                  <span
+                    className="ops-pill ops-tabular shrink-0"
+                    style={{
+                      backgroundColor: 'var(--color-bone)',
+                      color: 'var(--color-charcoal)',
+                      border: '1px solid var(--color-moss)',
+                    }}
+                  >
+                    {selectedProperty.property_code}
+                  </span>
+                )}
+              </div>
+            )}
             {/* Month Navigation */}
             <div className="flex items-center justify-between gap-2">
               <button
@@ -604,7 +756,7 @@ export function AvailabilityPage() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-7 gap-1.5 text-center">
+                <div className="grid grid-cols-7 gap-1.5 md:gap-2.5 text-center">
                   {WEEKDAYS.map((wd) => (
                     <div
                       key={wd}
@@ -619,7 +771,7 @@ export function AvailabilityPage() {
                 <div className="overflow-hidden">
                   <div
                     key={`${viewYear}-${viewMonth}`}
-                    className={`grid grid-cols-7 gap-1.5 ${
+                    className={`grid grid-cols-7 gap-1.5 md:gap-2.5 ${
                       monthDirection === 'next'
                         ? 'ops-animate-cal-next'
                         : monthDirection === 'prev'
@@ -700,7 +852,7 @@ export function AvailabilityPage() {
                                 : 'Available'
                         }`}
                         aria-pressed={isFocused}
-                        className={`ops-pressable relative flex min-h-[44px] flex-col items-center justify-center rounded-[12px] ops-tabular text-[14px] font-semibold cursor-pointer ${
+                        className={`ops-pressable relative flex min-h-[44px] md:min-h-[54px] xl:min-h-[60px] flex-col items-center justify-center rounded-[12px] ops-tabular text-[14px] md:text-[15px] font-semibold cursor-pointer ${
                           isBlocked ? 'ops-cal-blocked' : ''
                         } ${isPast && !isFocused ? 'opacity-70' : ''}`}
                         style={{
@@ -775,7 +927,10 @@ export function AvailabilityPage() {
               </>
             )}
           </div>
+          </div>
 
+          {/* Right Column: Sticky Selected Date Inspector + Upcoming Blocks */}
+          <div className="md:col-span-5 xl:col-span-4 md:sticky md:top-5 space-y-3.5">
           {/* Selected Date Action & Detail Card */}
           {selectedProperty && (
             <div
@@ -1168,7 +1323,8 @@ export function AvailabilityPage() {
               </div>
             </div>
           )}
-        </>
+          </div>
+        </div>
       )}
 
       {/* Block Dates Drawer */}

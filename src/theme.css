@@ -31,6 +31,11 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --bottom-nav-height: 64px;
 
+  /* Tablet & Desktop Shell Tokens */
+  --sidebar-width-expanded: 240px;
+  --sidebar-width-collapsed: 72px;
+  --desktop-max-width: 1600px;
+
   /* Motion Tokens (Calm, high-speed ops transitions) */
   --ease-ops: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 140ms;
@@ -321,6 +326,93 @@
     padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 20px);
   }
 
+  @media (min-width: 768px) {
+    .ops-bottom-nav {
+      display: none !important;
+    }
+
+    .ops-app-main {
+      max-width: none;
+      margin: 0;
+      min-height: 100%;
+      padding-top: 0;
+      padding-bottom: 24px;
+    }
+  }
+
+  /* Flat hover states for mouse/trackpad pointers (strictly zero shadow) */
+  @media (hover: hover) and (pointer: fine) {
+    .ops-card--interactive:hover {
+      border-color: var(--color-forest-ink) !important;
+      background-color: #fbfaf4;
+    }
+
+    .ops-btn-primary:hover:not(:disabled) {
+      background-color: #053e31;
+      border-color: #053e31;
+    }
+
+    .ops-btn-secondary:hover:not(:disabled) {
+      background-color: var(--color-bone);
+      border-color: var(--color-forest-ink);
+    }
+
+    .ops-table tbody tr[data-interactive='true']:hover {
+      background-color: #f8f7ee;
+    }
+  }
+
+  /* Desktop data tables */
+  .ops-table-wrap {
+    background-color: var(--color-white);
+    border: 1px solid var(--color-moss);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .ops-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .ops-table thead th {
+    background-color: var(--color-bone);
+    color: var(--color-graphite);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--color-moss);
+    white-space: nowrap;
+  }
+
+  .ops-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-moss);
+    vertical-align: middle;
+    color: var(--color-charcoal);
+  }
+
+  .ops-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .ops-table tbody tr[data-interactive='true'] {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+
+  .ops-animate-slide-over-in {
+    animation: ops-slide-over-in 220ms var(--ease-ops) backwards;
+  }
+
+  .ops-animate-modal-in {
+    animation: ops-modal-in 180ms var(--ease-ops) backwards;
+  }
+
   /* Motion utility classes
    * Use `backwards` (not `both`) on transform-based entrances so once the
    * animation finishes, `transform` reverts to `none` and never traps
@@ -576,11 +668,35 @@
   }
 }
 
+@keyframes ops-slide-over-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ops-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-animate-scrim,
   .ops-animate-sheet-up,
   .ops-animate-fullscreen-up,
   .ops-animate-push-in,
+  .ops-animate-slide-over-in,
+  .ops-animate-modal-in,
   .ops-animate-page-in,
   .ops-animate-fade-in,
   .ops-animate-toast-in,

@@ -3,9 +3,11 @@ import { OpsSelect } from './OpsSelect';
 import { BottomSheet } from './ViewportSheet';
 import {
   Download,
+  LayoutGrid,
   Pencil,
   RefreshCw,
   Search,
+  Table2,
   X,
 } from 'lucide-react';
 import {
@@ -60,6 +62,13 @@ export function CeoIndividualResortsSection({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>('all');
+  const [ledgerView, setLedgerView] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 1024px)').matches
+      ? 'table'
+      : 'cards'
+  );
 
   // Bottom drawer state for Set / Edit Owner Amount
   const [editingRow, setEditingRow] = useState<CeoBookingProfitRow | null>(
@@ -336,54 +345,57 @@ export function CeoIndividualResortsSection({
       </div>
 
       {/* Search, Property Filter, Quick Filters & CSV Export */}
-      <div className="ops-card space-y-3">
-        <div className="relative">
-          <Search
-            size={17}
-            strokeWidth={1.75}
-            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-            style={{ color: 'var(--color-graphite)' }}
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search #code, guest, resort, owner..."
-            className="ops-input pl-10"
-            style={{ borderRadius: 'var(--radius-search)' }}
-            aria-label="Search bookings ledger"
-          />
+      <div className="ops-card space-y-3 md:bg-[var(--color-bone)]">
+        <div className="space-y-3 md:space-y-0 md:flex md:items-center md:gap-2.5">
+          <div className="relative md:flex-1">
+            <Search
+              size={17}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+              style={{ color: 'var(--color-graphite)' }}
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search #code, guest, resort, owner..."
+              className="ops-input pl-10"
+              style={{ borderRadius: 'var(--radius-search)' }}
+              aria-label="Search bookings ledger"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 md:shrink-0">
+            <OpsSelect
+              value={selectedPropertyId}
+              onChange={setSelectedPropertyId}
+              className="flex-1 min-w-0 md:w-[220px] md:flex-none"
+              ariaLabel="Filter by property"
+              options={[
+                { value: 'all', label: 'All Resorts' },
+                ...propertyOptions.map((prop) => ({
+                  value: prop.id,
+                  label: prop.label,
+                })),
+              ]}
+            />
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={loading || filteredRows.length === 0}
+              className="ops-btn-secondary shrink-0 px-4 text-[13px]"
+            >
+              <Download size={15} strokeWidth={2} aria-hidden="true" />
+              Export CSV
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <OpsSelect
-            value={selectedPropertyId}
-            onChange={setSelectedPropertyId}
-            className="flex-1 min-w-0"
-            ariaLabel="Filter by property"
-            options={[
-              { value: 'all', label: 'All Resorts' },
-              ...propertyOptions.map((prop) => ({
-                value: prop.id,
-                label: prop.label,
-              })),
-            ]}
-          />
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={loading || filteredRows.length === 0}
-            className="ops-btn-secondary shrink-0 px-4 text-[13px]"
-          >
-            <Download size={15} strokeWidth={2} aria-hidden="true" />
-            Export CSV
-          </button>
-        </div>
-
-        {/* Quick Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+        {/* Quick Filter Pills + View Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           {(
             [
               { id: 'all', label: 'All', count: filterCounts.all },
@@ -435,6 +447,53 @@ export function CeoIndividualResortsSection({
               </button>
             );
           })}
+          </div>
+
+          <div
+            className="hidden md:inline-flex items-center rounded-full border p-0.5 shrink-0"
+            style={{
+              backgroundColor: 'var(--color-white)',
+              borderColor: 'var(--color-moss)',
+            }}
+            role="group"
+            aria-label="Profit log view"
+          >
+            {(
+              [
+                { id: 'table', label: 'Table', Icon: Table2 },
+                { id: 'cards', label: 'Cards', Icon: LayoutGrid },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = ledgerView === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setLedgerView(id)}
+                  aria-pressed={active}
+                  className="inline-flex items-center gap-1.5 rounded-full border-0 px-3 py-1 text-[12px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: active
+                      ? 'var(--color-forest-ink)'
+                      : 'transparent',
+                    color: active ? 'var(--color-bone)' : 'var(--color-graphite)',
+                  }}
+                >
+                  <Icon
+                    size={13}
+                    strokeWidth={2}
+                    style={{
+                      color: active
+                        ? 'var(--color-vivid-lime)'
+                        : 'var(--color-graphite)',
+                    }}
+                    aria-hidden="true"
+                  />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -517,8 +576,240 @@ export function CeoIndividualResortsSection({
             Try adjusting your year, resort, or quick filter pills.
           </p>
         </div>
+      ) : ledgerView === 'table' ? (
+        <div className="ops-table-wrap">
+          <div className="overflow-x-auto">
+            <table className="ops-table">
+              <thead>
+                <tr>
+                  <th>Booking</th>
+                  <th>Property &amp; Owner</th>
+                  <th>Guest</th>
+                  <th className="text-right">Stays</th>
+                  <th className="text-right">Final / Retained</th>
+                  <th className="text-right">Paid / Bal</th>
+                  <th className="text-right">Expense</th>
+                  <th className="text-right">Owner Amt</th>
+                  <th className="text-right">Net Profit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row) => {
+                  const isCancelled = row.status === 'cancelled';
+                  const isPending = row.status === 'pending';
+                  const dayTypePillClass = getDayTypePillClass(row.day_type_name);
+                  const profitPillClass = isCancelled
+                    ? row.total_profit === null
+                      ? ''
+                      : row.total_profit >= 0
+                        ? 'ops-pill--sage'
+                        : 'ops-pill--terracotta'
+                    : row.total_profit === null
+                      ? 'ops-pill--peach'
+                      : row.total_profit >= 0
+                        ? 'ops-pill--sage'
+                        : 'ops-pill--terracotta';
+
+                  return (
+                    <tr key={row.id}>
+                      <td className="whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="ops-pill ops-tabular"
+                              style={{
+                                backgroundColor: 'var(--color-bone)',
+                                color: 'var(--color-charcoal)',
+                                border: '1px solid var(--color-moss)',
+                              }}
+                            >
+                              #{row.booking_code}
+                            </span>
+                            {isCancelled ? (
+                              <span className="ops-pill ops-pill--terracotta text-[11px] py-0.5 px-2">
+                                Cancelled
+                              </span>
+                            ) : isPending ? (
+                              <span className="ops-pill ops-pill--pending text-[11px] py-0.5 px-2">
+                                Pending
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="ops-tabular text-[12px]"
+                              style={{ color: 'var(--color-graphite)' }}
+                            >
+                              {formatShortDate(row.check_in_date)}
+                            </span>
+                            {row.day_type_name && (
+                              <span
+                                className={`ops-pill ${dayTypePillClass} text-[10.5px] py-0.5 px-2`}
+                                style={
+                                  dayTypePillClass
+                                    ? undefined
+                                    : {
+                                        backgroundColor: 'var(--color-bone)',
+                                        color: 'var(--color-graphite)',
+                                        border: '1px solid var(--color-moss)',
+                                      }
+                                }
+                              >
+                                {row.day_type_name}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td>
+                        <div
+                          className="font-semibold text-[13px] leading-snug"
+                          style={{ color: 'var(--color-charcoal)' }}
+                        >
+                          {row.property_name ?? 'Unassigned Property'}
+                          {row.property_code ? ` (${row.property_code})` : ''}
+                        </div>
+                        <div
+                          className="text-[11.5px]"
+                          style={{ color: 'var(--color-graphite)' }}
+                        >
+                          {row.owner_name ?? 'Unassigned'}
+                        </div>
+                      </td>
+
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className="font-medium text-[13px]"
+                            style={{ color: 'var(--color-charcoal)' }}
+                          >
+                            {row.guest_name}
+                          </span>
+                          {row.company_name && (
+                            <span className="ops-pill ops-pill--sky text-[10.5px] py-0.5 px-2">
+                              {row.company_name}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right font-medium">
+                        {formatStaysCount(row.num_days)}
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right">
+                        <div className="font-semibold">
+                          {formatAed(
+                            isCancelled ? row.total_paid : row.customer_amount
+                          )}
+                        </div>
+                        {isCancelled && row.customer_amount !== row.total_paid && (
+                          <div
+                            className="text-[11px]"
+                            style={{ color: 'var(--color-graphite)' }}
+                          >
+                            Orig: {formatAed(row.customer_amount)}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right">
+                        <div className="font-medium">
+                          {formatAed(row.total_paid)}
+                        </div>
+                        {!isCancelled && row.pending_balance > 0 && (
+                          <div
+                            className="text-[11px] font-medium"
+                            style={{ color: 'var(--color-deep-rust)' }}
+                          >
+                            Bal: {formatAed(row.pending_balance)}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right">
+                        <div>{formatAed(row.extra_expense)}</div>
+                        {row.extra_expense_description && (
+                          <div
+                            className="max-w-[140px] truncate text-[11px] ml-auto"
+                            style={{ color: 'var(--color-graphite)' }}
+                            title={row.extra_expense_description}
+                          >
+                            {row.extra_expense_description}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {row.owner_amount !== null ? (
+                            <span className="font-semibold">
+                              {formatAed(row.owner_amount)}
+                            </span>
+                          ) : isCancelled ? (
+                            <span
+                              className="text-[12px]"
+                              style={{ color: 'var(--color-graphite)' }}
+                            >
+                              AED 0
+                            </span>
+                          ) : (
+                            <span className="ops-pill ops-pill--peach text-[11px] py-0.5 px-2">
+                              Missing
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => openOwnerAmountDrawer(row)}
+                            className="ops-pressable inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              borderRadius: 'var(--radius-pill)',
+                              backgroundColor:
+                                !isCancelled && row.owner_amount === null
+                                  ? 'var(--color-peach)'
+                                  : 'var(--color-bone)',
+                              borderColor: 'var(--color-moss)',
+                              color: 'var(--color-charcoal)',
+                            }}
+                          >
+                            <Pencil size={11} strokeWidth={2} aria-hidden="true" />
+                            {row.owner_amount === null ? 'Set' : 'Edit'}
+                          </button>
+                        </div>
+                      </td>
+
+                      <td className="ops-tabular whitespace-nowrap text-right">
+                        <span
+                          className={`ops-pill ops-tabular ${profitPillClass}`}
+                          style={
+                            profitPillClass
+                              ? undefined
+                              : {
+                                  backgroundColor: 'var(--color-bone)',
+                                  color: 'var(--color-graphite)',
+                                }
+                          }
+                        >
+                          {isCancelled
+                            ? row.total_profit === null
+                              ? '—'
+                              : formatAed(row.total_profit)
+                            : row.total_profit === null
+                              ? 'Needs Owner Amt'
+                              : formatAed(row.total_profit)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filteredRows.map((row) => {
             const isCancelled = row.status === 'cancelled';
             const isPending = row.status === 'pending';
@@ -803,19 +1094,23 @@ export function CeoIndividualResortsSection({
           onBackdropClick={closeOwnerAmountDrawer}
           sheetBackgroundColor="var(--color-white)"
         >
-          {({ isKeyboardOpen }) => (
+          {({ isKeyboardOpen, isDesktop }) => (
             <div
               role="dialog"
               aria-modal="true"
               aria-labelledby="edit-owner-amount-title"
-              className="ops-animate-sheet-up pointer-events-auto w-full max-w-[430px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] border-t px-4 pt-4 space-y-4"
+              className={`${
+                isDesktop ? 'ops-animate-modal-in' : 'ops-animate-sheet-up'
+              } pointer-events-auto w-full max-w-[430px] md:max-w-[480px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] md:rounded-[20px] border-t md:border px-4 md:px-6 pt-4 md:pt-5 space-y-4`}
               style={{
                 backgroundColor: 'var(--color-white)',
                 borderColor: 'var(--color-moss)',
                 boxShadow: 'none',
-                paddingBottom: isKeyboardOpen
-                  ? '12px'
-                  : 'max(24px, var(--safe-bottom))',
+                paddingBottom: isDesktop
+                  ? '24px'
+                  : isKeyboardOpen
+                    ? '12px'
+                    : 'max(24px, var(--safe-bottom))',
               }}
               onClick={(e) => e.stopPropagation()}
             >

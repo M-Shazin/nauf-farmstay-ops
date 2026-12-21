@@ -53,7 +53,7 @@ export function LoginPage() {
             : 'max(32px, var(--safe-bottom))',
         }}
       >
-        <div className="my-auto w-full max-w-[400px] mx-auto">
+        <div className="my-auto w-full max-w-[400px] md:max-w-[440px] mx-auto">
           <div
             className={`flex flex-col items-center text-center transition-[margin] duration-200 ${
               isKeyboardOpen ? 'mb-3' : 'mb-6'
@@ -83,7 +83,7 @@ export function LoginPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="ops-card space-y-4" noValidate>
+          <form onSubmit={handleSubmit} className="ops-card md:p-7 space-y-4" noValidate>
             {error && (
               <div
                 role="alert"

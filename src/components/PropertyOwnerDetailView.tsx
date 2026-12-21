@@ -27,6 +27,7 @@ type DetailTab = 'pending' | 'done' | 'calendar';
 interface PropertyOwnerDetailViewProps {
   summary: PropertyOwnerSummary;
   loadingBookingId: string | null;
+  embedded?: boolean;
   onBack: () => void;
   onOpenBooking: (bookingId: string) => void;
   onCreateTransfer: (input: CreateOwnerTransferInput) => Promise<void>;
@@ -36,6 +37,7 @@ interface PropertyOwnerDetailViewProps {
 export function PropertyOwnerDetailView({
   summary,
   loadingBookingId,
+  embedded = false,
   onBack,
   onOpenBooking,
   onCreateTransfer,
@@ -85,43 +87,63 @@ export function PropertyOwnerDetailView({
   const hasCredit = summary.unallocatedCredit > 0;
 
   return (
-    <section className="ops-animate-push-in pb-4 space-y-4">
+    <section className={`${embedded ? 'ops-animate-fade-in' : 'ops-animate-push-in'} pb-4 space-y-4`}>
       {/* Forest Ink Header & Summary Bar */}
       <header
-        className="px-4 pt-4 pb-5 space-y-4"
+        className={`${embedded ? 'rounded-[20px] p-5' : 'px-4 md:px-6 pt-4 pb-5 md:rounded-[20px] md:mx-6 md:mt-5'} space-y-4`}
         style={{ backgroundColor: 'var(--color-forest-ink)' }}
       >
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to Owner Amounts"
-            className="ops-pressable mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border cursor-pointer"
-            style={{
-              backgroundColor: 'rgba(241, 239, 223, 0.12)',
-              borderColor: 'rgba(241, 239, 223, 0.3)',
-              color: 'var(--color-bone)',
-            }}
-          >
-            <ArrowLeft size={18} strokeWidth={1.75} />
-          </button>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            {!embedded && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to Owner Amounts"
+                className="ops-pressable mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border cursor-pointer"
+                style={{
+                  backgroundColor: 'rgba(241, 239, 223, 0.12)',
+                  borderColor: 'rgba(241, 239, 223, 0.3)',
+                  color: 'var(--color-bone)',
+                }}
+              >
+                <ArrowLeft size={18} strokeWidth={1.75} />
+              </button>
+            )}
 
-          <div className="min-w-0 flex-1">
-            <h1 className="ops-screen-title ops-screen-title--on-forest truncate">
-              {summary.property.name}
-            </h1>
-            <p
-              className="mt-1 text-[13px] font-medium truncate"
-              style={{ color: 'var(--color-bone)', opacity: 0.82 }}
-            >
-              {summary.ownerName ?? 'No owner assigned'}
-            </p>
+            <div className="min-w-0 flex-1">
+              <h1 className="ops-screen-title ops-screen-title--on-forest truncate">
+                {summary.property.name}
+              </h1>
+              <p
+                className="mt-1 text-[13px] font-medium truncate"
+                style={{ color: 'var(--color-bone)', opacity: 0.82 }}
+              >
+                {summary.ownerName ?? 'No owner assigned'}
+              </p>
+            </div>
           </div>
+
+          {embedded && (
+            <button
+              type="button"
+              onClick={() => setShowAddPaymentDrawer(true)}
+              className="ops-pressable inline-flex shrink-0 items-center gap-1.5 min-h-[44px] rounded-full border px-4 text-[13px] font-semibold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-vivid-lime)',
+                borderColor: 'var(--color-vivid-lime)',
+                color: 'var(--color-forest-ink)',
+              }}
+            >
+              <Plus size={17} strokeWidth={2.3} aria-hidden="true" />
+              Add Payment
+            </button>
+          )}
         </div>
 
         {/* Summary Bar: Pending Payments, Total Paid & Balance with Owner */}
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-3">
+        <div className={embedded ? 'grid grid-cols-3 gap-3' : 'space-y-2.5'}>
+          <div className={embedded ? 'contents' : 'grid grid-cols-2 gap-3'}>
             <div
               className="rounded-[20px] border p-3.5"
               style={{
@@ -166,7 +188,11 @@ export function PropertyOwnerDetailView({
           </div>
 
           <div
-            className="flex items-center justify-between gap-3 rounded-[20px] border px-4 py-3"
+            className={`rounded-[20px] border ${
+              embedded
+                ? 'p-3.5 flex flex-col justify-between'
+                : 'flex items-center justify-between gap-3 px-4 py-3'
+            }`}
             style={{
               backgroundColor: hasCredit
                 ? 'rgba(232, 254, 133, 0.12)'
@@ -188,15 +214,17 @@ export function PropertyOwnerDetailView({
               >
                 Balance with Owner
               </p>
-              <p
-                className="text-[11px]"
-                style={{ color: 'var(--color-bone)', opacity: 0.72 }}
-              >
-                Paid, not yet linked to bookings
-              </p>
+              {!embedded && (
+                <p
+                  className="text-[11px]"
+                  style={{ color: 'var(--color-bone)', opacity: 0.72 }}
+                >
+                  Paid, not yet linked to bookings
+                </p>
+              )}
             </div>
             <p
-              className="ops-tabular shrink-0 text-[22px] font-medium tracking-[-0.02em]"
+              className={`ops-tabular shrink-0 ${embedded ? 'mt-1 text-[20px]' : 'text-[22px]'} font-medium tracking-[-0.02em]`}
               style={{
                 color: hasCredit
                   ? 'var(--color-vivid-lime)'
@@ -209,21 +237,23 @@ export function PropertyOwnerDetailView({
         </div>
       </header>
 
-      <div className="px-4 space-y-4">
-        {/* Prominent + Add Payment Pill Button (always enabled for advances too) */}
-        <button
-          type="button"
-          onClick={() => setShowAddPaymentDrawer(true)}
-          className="ops-btn-primary w-full"
-        >
-          <Plus
-            size={18}
-            strokeWidth={2.2}
-            style={{ color: 'var(--color-vivid-lime)' }}
-            aria-hidden="true"
-          />
-          Add Payment
-        </button>
+      <div className={`${embedded ? 'px-0' : 'px-4 md:px-6'} space-y-4`}>
+        {/* Prominent + Add Payment Pill Button (hidden when embedded since it's in the header) */}
+        {!embedded && (
+          <button
+            type="button"
+            onClick={() => setShowAddPaymentDrawer(true)}
+            className="ops-btn-primary w-full"
+          >
+            <Plus
+              size={18}
+              strokeWidth={2.2}
+              style={{ color: 'var(--color-vivid-lime)' }}
+              aria-hidden="true"
+            />
+            Add Payment
+          </button>
+        )}
 
         {/* Segmented Pill Switcher: Pending | Done | Calendar */}
         <div
@@ -465,7 +495,8 @@ export function PropertyOwnerDetailView({
                 </button>
               </div>
             ) : (
-              filteredPendingBookings.map((booking) => {
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {filteredPendingBookings.map((booking) => {
                 const isOpening = loadingBookingId === booking.id;
                 const hasLegacyAmount = booking.owner_amount !== null;
                 const coveredAmount = booking.prepaid_covered_amount ?? 0;
@@ -563,7 +594,8 @@ export function PropertyOwnerDetailView({
                     </div>
                   </div>
                 );
-              })
+              })}
+              </div>
             )}
           </div>
         )}
@@ -626,7 +658,8 @@ export function PropertyOwnerDetailView({
                 </p>
               </div>
             ) : (
-              summary.transfers.map((transfer) => {
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {summary.transfers.map((transfer) => {
                 const prepaidItems = transfer.prepaid_dates ?? [];
                 const bookingAllocatedSum = transfer.bookings.reduce(
                   (sum, link) => sum + link.allocated_amount,
@@ -808,7 +841,8 @@ export function PropertyOwnerDetailView({
                     )}
                   </div>
                 );
-              })
+              })}
+              </div>
             )}
           </div>
         )}

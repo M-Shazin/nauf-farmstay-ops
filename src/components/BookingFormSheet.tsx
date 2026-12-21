@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useIsDesktop } from '../lib/mediaQuery';
 import { FINAL_AMOUNT_MEDIUMS } from '../lib/constants';
 import {
   fetchDayTypes,
@@ -110,6 +111,7 @@ export function BookingFormSheet({
   const [booking, setBooking] = useState<BookingListItem | null>(initialBooking);
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<FormTab>('details');
+  const isDesktop = useIsDesktop();
 
   const preselectedProperty = useMemo(() => {
     const pid = initialBooking?.property_id ?? initialPropertyId ?? '';
@@ -1118,25 +1120,27 @@ export function BookingFormSheet({
         zIndex={50}
         animationClass="ops-animate-push-in"
         backgroundColor="var(--color-bone)"
+        desktopWidthClass="md:w-[min(720px,92vw)] lg:w-[min(1060px,94vw)]"
+        onBackdropClick={onClose}
       >
         {({ isKeyboardOpen }) => (
           <>
             {/* Fixed Top Header with Segmented Switcher */}
             <header
-              className="shrink-0 z-20 border-b px-4 pb-3"
+              className="shrink-0 z-20 border-b px-4 md:px-6 pb-3"
               style={{
                 backgroundColor: 'var(--color-bone)',
                 borderColor: 'var(--color-moss)',
                 paddingTop: 'max(14px, var(--safe-top))',
               }}
             >
-        <div className="mx-auto max-w-[430px] space-y-3">
+        <div className="mx-auto max-w-[430px] md:max-w-none space-y-3">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to Bookings"
-              className="ops-pressable flex h-10 w-10 items-center justify-center rounded-full border cursor-pointer"
+              className="ops-pressable flex h-10 w-10 items-center justify-center rounded-full border cursor-pointer lg:hidden"
               style={{
                 backgroundColor: 'var(--color-white)',
                 borderColor: 'var(--color-moss)',
@@ -1146,18 +1150,32 @@ export function BookingFormSheet({
               <ArrowLeft size={18} strokeWidth={1.75} />
             </button>
 
-            <h1 className="ops-screen-title text-center">
+            <h1 className="ops-screen-title text-center lg:text-left">
               {booking ? `Booking #${booking.booking_code}` : 'New Booking'}
             </h1>
 
-            <div className="w-10" aria-hidden="true" />
+            <div className="w-10 lg:hidden" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close booking panel"
+              className="ops-pressable hidden lg:flex h-10 w-10 items-center justify-center rounded-full border cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-white)',
+                borderColor: 'var(--color-moss)',
+                color: 'var(--color-charcoal)',
+              }}
+            >
+              <X size={18} strokeWidth={1.75} />
+            </button>
           </div>
 
-          {/* 100px-radius Segmented Switcher: Details / Payments */}
+          {/* 100px-radius Segmented Switcher: Details / Payments (hidden on ≥1024px where both show side-by-side) */}
           <div
             role="tablist"
             aria-label="Booking sections"
-            className="relative grid grid-cols-2 gap-1 rounded-full border p-1"
+            className="relative grid grid-cols-2 gap-1 rounded-full border p-1 lg:hidden"
             style={{
               backgroundColor: 'var(--color-white)',
               borderColor: 'var(--color-moss)',
@@ -1215,11 +1233,11 @@ export function BookingFormSheet({
       {/* Main Scrollable Content */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
         <div
-          className="mx-auto max-w-[430px] px-4 pt-4 space-y-4"
+          className="mx-auto max-w-[430px] md:max-w-none px-4 md:px-6 pt-4 md:pt-5 space-y-4"
           style={{
             paddingBottom:
-              activeTab === 'details'
-                ? '20px'
+              isDesktop || activeTab === 'details'
+                ? '24px'
                 : isKeyboardOpen
                   ? '16px'
                   : 'max(28px, var(--safe-bottom))',
@@ -1251,7 +1269,7 @@ export function BookingFormSheet({
               <Check size={16} strokeWidth={2.2} aria-hidden="true" />
               {saveNotice}
             </span>
-            {activeTab === 'details' && booking && (
+            {!isDesktop && activeTab === 'details' && booking && (
               <button
                 type="button"
                 onClick={() => setActiveTab('payments')}
@@ -1267,7 +1285,8 @@ export function BookingFormSheet({
           </div>
         )}
 
-        {activeTab === 'details' ? (
+        <div className={isDesktop ? 'grid grid-cols-12 gap-6 items-start' : undefined}>
+        {(isDesktop || activeTab === 'details') && (
           <form
             id="booking-details-form"
             key="details-tab"
@@ -1275,7 +1294,7 @@ export function BookingFormSheet({
               e.preventDefault();
               void persistBooking();
             }}
-            className="ops-animate-fade-in space-y-4"
+            className={`ops-animate-fade-in space-y-4 ${isDesktop ? 'col-span-7' : ''}`}
             noValidate
           >
             {/* Section 1: Booking Info */}
@@ -2537,9 +2556,20 @@ export function BookingFormSheet({
             )}
 
           </form>
-        ) : (
-          /* Tab 2 — Payments */
-          <div className="space-y-4">
+        )}
+        {(isDesktop || activeTab === 'payments') && (
+          /* Tab 2 — Payments (side-by-side right column on ≥1024px) */
+          <div className={`space-y-4 ${isDesktop ? 'col-span-5 sticky top-4' : ''}`}>
+            {isDesktop && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h2
+                  className="text-[13px] font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--color-graphite)' }}
+                >
+                  Payments{booking ? ` (${booking.payments.length})` : ''}
+                </h2>
+              </div>
+            )}
             {!booking ? (
               <div className="ops-card space-y-3">
                 <h2
@@ -2804,26 +2834,29 @@ export function BookingFormSheet({
           </div>
         )}
         </div>
+        </div>
       </div>
 
-      {/* Pinned Save Booking Footer (Details Tab) */}
-      {activeTab === 'details' && (
+      {/* Pinned Save Booking Footer (Details Tab, always visible on ≥1024px) */}
+      {(isDesktop || activeTab === 'details') && (
         <div
-          className="shrink-0 border-t px-4 pt-2.5"
+          className="shrink-0 border-t px-4 md:px-6 pt-2.5"
           style={{
             backgroundColor: 'var(--color-bone)',
             borderColor: 'var(--color-moss)',
-            paddingBottom: isKeyboardOpen
-              ? '10px'
-              : 'max(16px, var(--safe-bottom))',
+            paddingBottom: isDesktop
+              ? '16px'
+              : isKeyboardOpen
+                ? '10px'
+                : 'max(16px, var(--safe-bottom))',
           }}
         >
-          <div className="mx-auto max-w-[430px]">
+          <div className="mx-auto max-w-[430px] md:max-w-none lg:flex lg:items-center lg:justify-end">
             <button
               type="submit"
               form="booking-details-form"
               disabled={saving || hasAnyConflict || !timeWindowValid}
-              className="ops-btn-primary w-full"
+              className="ops-btn-primary w-full lg:w-auto lg:min-w-[220px]"
             >
               {saving
                 ? 'Saving Booking...'

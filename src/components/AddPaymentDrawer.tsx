@@ -118,18 +118,22 @@ export function AddPaymentDrawer({
       onBackdropClick={onClose}
       sheetBackgroundColor="var(--color-white)"
     >
-      {({ isKeyboardOpen }) => (
+      {({ isKeyboardOpen, isDesktop }) => (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-payment-title"
-          className="ops-animate-sheet-up pointer-events-auto w-full max-w-[430px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] border-t px-4 pt-4"
+          className={`${
+            isDesktop ? 'ops-animate-modal-in' : 'ops-animate-sheet-up'
+          } pointer-events-auto w-full max-w-[430px] md:max-w-[480px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] md:rounded-[20px] border-t md:border px-4 md:px-6 pt-4 md:pt-5`}
           style={{
             backgroundColor: 'var(--color-white)',
             borderColor: 'var(--color-moss)',
-            paddingBottom: isKeyboardOpen
-              ? '12px'
-              : 'max(20px, var(--safe-bottom))',
+            paddingBottom: isDesktop
+              ? '24px'
+              : isKeyboardOpen
+                ? '12px'
+                : 'max(20px, var(--safe-bottom))',
           }}
           onClick={(e) => e.stopPropagation()}
         >

@@ -171,6 +171,23 @@ export function useViewportLock(
   }, [active, mode]);
 }
 
+export function useEscapeKey(
+  active: boolean,
+  onEscape?: () => void
+): void {
+  useEffect(() => {
+    if (!active || !onEscape || typeof window === 'undefined') return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onEscape();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [active, onEscape]);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Shared visualViewport subscription                                         */
 /* -------------------------------------------------------------------------- */

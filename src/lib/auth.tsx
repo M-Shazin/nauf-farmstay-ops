@@ -3,11 +3,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import {
+  isAuthGateLoading,
+  resolveNextSession,
+  type ProfileLoadState,
+} from './authState';
 import type { UserProfile } from '../types/auth';
 
 interface AuthContextValue {
@@ -23,92 +29,151 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+const INITIAL_PROFILE_STATE: ProfileLoadState = {
+  userId: null,
+  version: 0,
+  status: 'idle',
+};
+
 async function fetchUserProfile(userId: string): Promise<{
   profile: UserProfile | null;
   error: string | null;
 }> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, full_name, role, created_at')
-    .eq('id', userId)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, role, created_at')
+      .eq('id', userId)
+      .maybeSingle();
 
-  if (error) {
+    if (error) {
+      return {
+        profile: null,
+        error: error.message || 'Unable to load your operations profile.',
+      };
+    }
+
+    if (!data) {
+      return {
+        profile: null,
+        error:
+          'No operations profile found for this account. Ask an administrator to provision your role.',
+      };
+    }
+
+    if (data.role !== 'booking_manager' && data.role !== 'ceo') {
+      return {
+        profile: null,
+        error: 'Invalid account role configured.',
+      };
+    }
+
     return {
-      profile: null,
-      error: error.message || 'Unable to load your operations profile.',
+      profile: data as UserProfile,
+      error: null,
     };
-  }
-
-  if (!data) {
+  } catch (err) {
     return {
       profile: null,
       error:
-        'No operations profile found for this account. Ask an administrator to provision your role.',
+        err instanceof Error
+          ? err.message
+          : 'Unable to load your operations profile.',
     };
   }
-
-  if (data.role !== 'booking_manager' && data.role !== 'ceo') {
-    return {
-      profile: null,
-      error: 'Invalid account role configured.',
-    };
-  }
-
-  return {
-    profile: data as UserProfile,
-    error: null,
-  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
-
-  const loadSessionAndProfile = useCallback(
-    async (activeSession: Session | null) => {
-      if (!activeSession?.user) {
-        setSession(null);
-        setProfile(null);
-        setProfileError(null);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      setProfileError(null);
-      setSession(activeSession);
-
-      const result = await fetchUserProfile(activeSession.user.id);
-      setProfile(result.profile);
-      setProfileError(result.error);
-      setLoading(false);
-    },
-    []
+  const [profileState, setProfileState] = useState<ProfileLoadState>(
+    INITIAL_PROFILE_STATE
   );
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  const userId = session?.user?.id ?? null;
 
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }) => {
+    const applySession = (nextSession: Session | null) => {
       if (!mounted) return;
-      void loadSessionAndProfile(data.session);
-    });
+      setSession((previous) => resolveNextSession(previous, nextSession));
+      setSessionReady(true);
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        applySession(data.session);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setSessionReady(true);
+      });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      void loadSessionAndProfile(nextSession);
+      applySession(nextSession);
     });
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [loadSessionAndProfile]);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionReady) {
+      return;
+    }
+
+    if (!userId) {
+      setProfile(null);
+      setProfileError(null);
+      setProfileState({
+        userId: null,
+        version: refreshVersion,
+        status: 'idle',
+      });
+      return;
+    }
+
+    let cancelled = false;
+
+    setProfile((previous) => (previous?.id === userId ? previous : null));
+    setProfileError(null);
+    setProfileState({
+      userId,
+      version: refreshVersion,
+      status: 'loading',
+    });
+
+    void fetchUserProfile(userId).then((result) => {
+      if (cancelled) return;
+      setProfile(result.profile);
+      setProfileError(result.error);
+      setProfileState({
+        userId,
+        version: refreshVersion,
+        status: result.profile ? 'loaded' : 'error',
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, userId, refreshVersion]);
+
+  const loading = isAuthGateLoading({
+    sessionReady,
+    userId,
+    profileState,
+    refreshVersion,
+  });
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({
@@ -126,30 +191,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setProfile(null);
     setProfileError(null);
+    setProfileState(INITIAL_PROFILE_STATE);
+    setRefreshVersion(0);
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (!session?.user) return;
-    setLoading(true);
-    await loadSessionAndProfile(session);
-  }, [session, loadSessionAndProfile]);
+    if (!userId) return;
+    setRefreshVersion((version) => version + 1);
+  }, [userId]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        session,
-        user: session?.user ?? null,
-        profile,
-        loading,
-        profileError,
-        signIn,
-        signOut,
-        refreshProfile,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      user: session?.user ?? null,
+      profile,
+      loading,
+      profileError,
+      signIn,
+      signOut,
+      refreshProfile,
+    }),
+    [session, profile, loading, profileError, signIn, signOut, refreshProfile]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

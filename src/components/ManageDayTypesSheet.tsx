@@ -201,12 +201,14 @@ export function ManageDayTypesSheet({
       }}
       sheetBackgroundColor="var(--color-bone)"
     >
-      {({ isKeyboardOpen }) => (
+      {({ isKeyboardOpen, isDesktop }) => (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="manage-day-types-title"
-          className="ops-animate-sheet-up pointer-events-auto flex w-full max-w-[430px] max-h-full flex-col rounded-t-[20px] border-t overflow-hidden"
+          className={`${
+            isDesktop ? 'ops-animate-modal-in' : 'ops-animate-sheet-up'
+          } pointer-events-auto flex w-full max-w-[430px] md:max-w-[540px] max-h-full md:max-h-[85dvh] flex-col rounded-t-[20px] md:rounded-[20px] border-t md:border overflow-hidden`}
           style={{
             backgroundColor: 'var(--color-bone)',
             borderColor: 'var(--color-moss)',

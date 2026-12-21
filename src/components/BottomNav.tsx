@@ -52,7 +52,7 @@ export function BottomNav({
 
   return (
     <nav
-      className="ops-bottom-nav"
+      className="ops-bottom-nav md:hidden"
       aria-label="Primary navigation"
       aria-hidden={hidden || undefined}
       style={hidden ? { display: 'none' } : undefined}

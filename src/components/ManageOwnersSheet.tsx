@@ -196,6 +196,8 @@ export function ManageOwnersSheet({
       zIndex={50}
       animationClass="ops-animate-push-in"
       backgroundColor="var(--color-bone)"
+      desktopWidthClass="md:w-[min(660px,92vw)]"
+      onBackdropClick={onClose}
       role="dialog"
       ariaModal
       ariaLabelledBy="manage-owners-title"
@@ -211,7 +213,7 @@ export function ManageOwnersSheet({
           paddingTop: 'max(16px, var(--safe-top))',
         }}
       >
-        <div className="mx-auto flex max-w-[430px] items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[430px] md:max-w-none md:px-2 items-center justify-between gap-3">
           <div>
             <h2
               id="manage-owners-title"
@@ -252,7 +254,7 @@ export function ManageOwnersSheet({
             : 'max(28px, var(--safe-bottom))',
         }}
       >
-        <div className="mx-auto max-w-[430px] space-y-5">
+        <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-5">
           {/* Add New Owner Card */}
           <section className="ops-card space-y-3" aria-label="Add owner">
             <div className="flex items-center justify-between gap-2">

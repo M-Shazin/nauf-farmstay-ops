@@ -16,7 +16,7 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center md:items-end gap-2 px-4 md:pr-6"
       style={{ paddingTop: 'max(12px, calc(var(--safe-top) + 8px))' }}
     >
       {toasts.map((toast) => {

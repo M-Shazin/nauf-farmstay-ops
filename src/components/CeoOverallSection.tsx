@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { fetchCeoOverallYear, formatStaysCount } from '../lib/analytics';
 import { formatAed } from '../lib/format';
+import { useIsDesktop } from '../lib/mediaQuery';
 import type {
   CeoOverallYearResponse,
   CeoPropertyBreakdownRow,
@@ -76,12 +77,19 @@ export function CeoOverallSection({
   onDrilldownMissingOwner,
   refreshKey = 0,
 }: CeoOverallSectionProps) {
+  const isDesktop = useIsDesktop();
   const [data, setData] = useState<CeoOverallYearResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resortFilter, setResortFilter] =
     useState<ResortFilterMode>('with_bookings');
-  const [resortView, setResortView] = useState<ResortViewMode>('cards');
+  const [resortView, setResortView] = useState<ResortViewMode>(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 1024px)').matches
+      ? 'table'
+      : 'cards'
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -106,16 +114,17 @@ export function CeoOverallSection({
 
   const chartData = useMemo<ResortChartDatum[]>(() => {
     if (!data) return [];
+    const maxLen = isDesktop ? 24 : 16;
     return data.properties
       .filter(hasResortActivity)
       .map((p) => ({
-        label: truncateLabel(p.property_name, 16),
+        label: truncateLabel(p.property_name, maxLen),
         fullName: p.property_name,
         profit: p.profit,
         stays: p.stays,
         missingOwnerCount: p.missing_owner_count,
       }));
-  }, [data]);
+  }, [data, isDesktop]);
 
   const visibleProperties = useMemo<CeoPropertyBreakdownRow[]>(() => {
     if (!data) return [];
@@ -234,12 +243,12 @@ export function CeoOverallSection({
         <>
           {/* Forest Ink Summary Band */}
           <section
-            className="rounded-[20px] p-4 space-y-4"
+            className="rounded-[20px] p-4 md:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-center"
             style={{ backgroundColor: 'var(--color-forest-ink)' }}
             aria-label={`Overall ${selectedYear} financial summary`}
           >
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
+            <div className="space-y-1 lg:col-span-4">
+              <div className="flex items-center justify-between lg:flex-col lg:items-start gap-2 lg:gap-0.5">
                 <span
                   className="text-[12px] font-semibold uppercase tracking-[0.04em]"
                   style={{ color: 'var(--color-bone)', opacity: 0.78 }}
@@ -255,7 +264,7 @@ export function CeoOverallSection({
               </div>
 
               <div
-                className="ops-kpi-figure ops-tabular"
+                className="ops-kpi-figure ops-tabular lg:pt-1"
                 style={{ color: 'var(--color-vivid-lime)' }}
               >
                 {formatAed(summary.daily_profit)}
@@ -271,8 +280,8 @@ export function CeoOverallSection({
               </p>
             </div>
 
-            {/* 2x3 KPI Grid */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* 2x3 Mobile / 3x2 Desktop KPI Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 lg:gap-3 lg:col-span-8">
               {[
                 {
                   label: 'Net Profit',
@@ -325,8 +334,11 @@ export function CeoOverallSection({
           </section>
 
           {/* Integrity Check Card */}
-          <section className="ops-card space-y-3" aria-label="Integrity check">
-            <div className="flex items-center justify-between gap-2">
+          <section
+            className="ops-card space-y-3 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-4"
+            aria-label="Integrity check"
+          >
+            <div className="flex items-center justify-between md:justify-start gap-2.5">
               <h2
                 className="text-[15px] font-semibold"
                 style={{ color: 'var(--color-charcoal)' }}
@@ -436,7 +448,7 @@ export function CeoOverallSection({
                     <YAxis
                       type="category"
                       dataKey="label"
-                      width={106}
+                      width={isDesktop ? 156 : 106}
                       tick={{ fill: '#212529', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
@@ -599,7 +611,7 @@ export function CeoOverallSection({
                 </p>
               </div>
             ) : resortView === 'cards' ? (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {visibleProperties.map((row) => (
                   <article
                     key={row.property_id ?? `unassigned-${row.property_name}`}
@@ -735,7 +747,7 @@ export function CeoOverallSection({
 
                 {/* Total Summary Card */}
                 <div
-                  className="ops-card space-y-2.5"
+                  className="ops-card md:col-span-2 xl:col-span-3 space-y-2.5"
                   style={{
                     backgroundColor: 'var(--color-sage)',
                     borderColor: 'var(--color-forest-ink)',

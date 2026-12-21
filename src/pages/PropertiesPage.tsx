@@ -186,7 +186,7 @@ export function PropertiesPage() {
   }
 
   return (
-    <section className="px-4 pt-5 pb-4 space-y-3.5">
+    <section className="px-4 md:px-6 lg:px-8 pt-5 md:pt-6 pb-4 space-y-3.5 md:space-y-5">
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <div>
@@ -202,7 +202,7 @@ export function PropertiesPage() {
         <button
           type="button"
           onClick={openAddSheet}
-          className="ops-btn-primary px-4 py-2.5 min-h-[44px] text-[14px]"
+          className="ops-btn-primary px-4 md:px-5 py-2.5 min-h-[44px] text-[14px]"
         >
           <Plus
             size={18}
@@ -214,61 +214,63 @@ export function PropertiesPage() {
         </button>
       </header>
 
-      {/* Search Bar */}
-      <div className="relative">
-        <Search
-          size={17}
-          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-          style={{ color: 'var(--color-graphite)' }}
-        />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search name, code, or location..."
-          className="ops-input pl-11"
-          style={{ borderRadius: '33px' }}
-        />
-      </div>
+      {/* Search Bar & Filter Pills Toolbar */}
+      <div className="space-y-3 md:space-y-0 md:flex md:items-center md:justify-between md:gap-3 md:rounded-[20px] md:border md:border-[var(--color-moss)] md:bg-[var(--color-bone)] md:p-3">
+        <div className="relative md:flex-1 md:max-w-[440px]">
+          <Search
+            size={17}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--color-graphite)' }}
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search name, code, or location..."
+            className="ops-input pl-11"
+            style={{ borderRadius: '33px' }}
+          />
+        </div>
 
-      {/* Filter Pills */}
-      <div className="flex gap-2">
-        {(
-          [
-            { id: 'all', label: `All (${counts.all})` },
-            { id: 'live', label: `Live (${counts.live})` },
-            { id: 'draft', label: `Draft (${counts.draft})` },
-          ] as const
-        ).map((tab) => {
-          const active = statusFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className="ops-pill h-9 cursor-pointer border px-3.5 text-[12px] font-semibold"
-              style={{
-                backgroundColor: active
-                  ? 'var(--color-forest-ink)'
-                  : 'var(--color-white)',
-                color: active
-                  ? 'var(--color-vivid-lime)'
-                  : 'var(--color-charcoal)',
-                borderColor: active
-                  ? 'var(--color-forest-ink)'
-                  : 'var(--color-moss)',
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+        {/* Filter Pills */}
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: 'all', label: `All (${counts.all})` },
+              { id: 'live', label: `Live (${counts.live})` },
+              { id: 'draft', label: `Draft (${counts.draft})` },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className="ops-pill h-9 cursor-pointer border px-3.5 text-[12px] font-semibold"
+                style={{
+                  backgroundColor: active
+                    ? 'var(--color-forest-ink)'
+                    : 'var(--color-white)',
+                  color: active
+                    ? 'var(--color-vivid-lime)'
+                    : 'var(--color-charcoal)',
+                  borderColor: active
+                    ? 'var(--color-forest-ink)'
+                    : 'var(--color-moss)',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Content */}
       {loading ? (
         <div
-          className="space-y-3"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4"
           role="status"
           aria-label="Loading properties"
         >
@@ -326,7 +328,7 @@ export function PropertiesPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
           {filteredProperties.map((prop) => {
             const coverImage = prop.images[0] ?? null;
             const locationName = prop.location_id
@@ -336,7 +338,7 @@ export function PropertiesPage() {
             return (
               <article
                 key={prop.id}
-                className="ops-card space-y-3"
+                className="ops-card flex flex-col justify-between gap-3"
                 style={{ borderColor: 'var(--color-moss)' }}
               >
                 {/* Top Row: Thumbnail + Info */}

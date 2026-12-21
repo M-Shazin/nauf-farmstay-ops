@@ -196,8 +196,10 @@ function ComparisonBlock({
         </p>
       </div>
 
-      {/* Chart Container (220px height, flat lines with dots, zero shadows) */}
-      <div className="h-[220px] w-full">
+      {/* Side-by-side Chart (left) + 12-Month Comparison Table (right) on ≥1024px */}
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
+      {/* Chart Container (flat lines with dots, zero shadows) */}
+      <div className="h-[220px] md:h-[280px] lg:h-[360px] w-full lg:col-span-7">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={series}
@@ -283,7 +285,7 @@ function ComparisonBlock({
 
       {/* Horizontally Scrollable Month × Year Comparison Table */}
       <div
-        className="overflow-x-auto rounded-[16px] border"
+        className="overflow-x-auto rounded-[16px] border lg:col-span-5"
         style={{ borderColor: 'var(--color-moss)' }}
       >
         <table className="w-full border-collapse text-left text-[12px]">
@@ -412,6 +414,7 @@ function ComparisonBlock({
             </tr>
           </tfoot>
         </table>
+      </div>
       </div>
     </section>
   );

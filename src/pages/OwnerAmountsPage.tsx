@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useIsDesktop } from '../lib/mediaQuery';
 import { fetchBookingById } from '../lib/bookings';
 import { formatAed } from '../lib/format';
 import {
@@ -49,6 +50,7 @@ const EMPTY_DATASET: OwnerAmountsDataset = {
 export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
   const { user } = useAuth();
   const toast = useToast();
+  const isDesktop = useIsDesktop();
   const [dataset, setDataset] = useState<OwnerAmountsDataset>(EMPTY_DATASET);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +127,26 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
       ) ?? null
     );
   }, [selectedPropertyId, viewModel.propertySummaries]);
+
+  // On desktop Master-Detail mode, auto-select a property once loaded
+  useEffect(() => {
+    if (!isDesktop || loading || viewModel.propertySummaries.length === 0) {
+      return;
+    }
+    const exists = selectedPropertyId
+      ? viewModel.propertySummaries.some(
+          (s) => s.property.id === selectedPropertyId
+        )
+      : false;
+    if (!exists) {
+      const firstPending = viewModel.propertySummaries.find(
+        (s) => s.pendingCount > 0
+      );
+      setSelectedPropertyId(
+        (firstPending ?? viewModel.propertySummaries[0]).property.id
+      );
+    }
+  }, [isDesktop, loading, selectedPropertyId, viewModel.propertySummaries]);
 
   const handleCreateOwner = useCallback(
     async (name: string): Promise<OwnerRecord> => {
@@ -255,7 +277,7 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
 
   return (
     <>
-      {selectedPropertySummary && user ? (
+      {!isDesktop && selectedPropertySummary && user ? (
         <PropertyOwnerDetailView
           key={selectedPropertySummary.property.id}
           summary={selectedPropertySummary}
@@ -266,13 +288,13 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
           onReleasePrepaidDate={handleReleasePrepaidDate}
         />
       ) : (
-        <section className="pb-4 space-y-4">
+        <section className="pb-4 md:px-6 lg:px-8 md:pt-6 space-y-4 md:space-y-5">
       {/* Top Forest Ink Summary Band */}
       <header
-        className="px-4 pt-5 pb-5 space-y-4"
+        className="px-4 md:px-6 pt-5 pb-5 space-y-4 md:rounded-[20px] lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-6"
         style={{ backgroundColor: 'var(--color-forest-ink)' }}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between lg:justify-start gap-3">
           <h1 className="ops-screen-title ops-screen-title--on-forest">
             Owner Amounts
           </h1>
@@ -289,36 +311,55 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
           </span>
         </div>
 
-        {/* Summary KPI: Total Pending Payments */}
-        <div
-          className="flex items-center justify-between rounded-[20px] border px-4 py-3"
-          style={{
-            backgroundColor: 'rgba(241, 239, 223, 0.08)',
-            borderColor: 'rgba(195, 205, 167, 0.25)',
-          }}
-        >
-          <span
-            className="text-[13px] font-medium"
-            style={{ color: 'var(--color-bone)', opacity: 0.85 }}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          {/* Summary KPI: Total Pending Payments */}
+          <div
+            className="flex items-center justify-between gap-4 rounded-[20px] border px-4 py-2.5"
+            style={{
+              backgroundColor: 'rgba(241, 239, 223, 0.08)',
+              borderColor: 'rgba(195, 205, 167, 0.25)',
+            }}
           >
-            Total Pending Payments
-          </span>
-          <span
-            className="ops-tabular text-[22px] font-medium tracking-[-0.02em]"
-            style={{ color: 'var(--color-bone)' }}
+            <span
+              className="text-[13px] font-medium"
+              style={{ color: 'var(--color-bone)', opacity: 0.85 }}
+            >
+              Total Pending Payments
+            </span>
+            <span
+              className="ops-tabular text-[22px] font-medium tracking-[-0.02em]"
+              style={{ color: 'var(--color-vivid-lime)' }}
+            >
+              {loading ? '—' : viewModel.totalPendingPayments}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowManageOwnersSheet(true)}
+            disabled={loading}
+            className="hidden lg:inline-flex ops-pressable items-center justify-center gap-2 min-h-[46px] rounded-full border px-4 text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--color-bone)',
+              borderColor: 'var(--color-moss)',
+              color: 'var(--color-forest-ink)',
+            }}
           >
-            {loading ? '—' : viewModel.totalPendingPayments}
-          </span>
+            <Users size={16} strokeWidth={2} aria-hidden="true" />
+            Manage Owners
+          </button>
         </div>
       </header>
 
-      <div className="px-4 space-y-4">
-        {/* Manage Owners Action Directly Above Search & Property Cards */}
+      <div className="px-4 md:px-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
+        {/* Left Master Pane (Full width on <lg, 4-col sticky sidebar on ≥lg) */}
+        <div className="space-y-4 lg:col-span-4 lg:sticky lg:top-5 lg:rounded-[20px] lg:border lg:border-[var(--color-moss)] lg:bg-[var(--color-bone)] lg:p-3.5">
+        {/* Manage Owners Action Directly Above Search & Property Cards (Mobile & Tablet) */}
         <button
           type="button"
           onClick={() => setShowManageOwnersSheet(true)}
           disabled={loading}
-          className="ops-btn-secondary w-full"
+          className="ops-btn-secondary w-full lg:hidden"
         >
           <Users size={16} strokeWidth={2} aria-hidden="true" />
           Manage Owners
@@ -436,33 +477,45 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
             </button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3 lg:gap-2 lg:max-h-[calc(100dvh-260px)] lg:overflow-y-auto lg:overscroll-contain lg:pr-0.5">
             {filteredPropertySummaries.map((summary) => {
               const hasPending = summary.pendingCount > 0;
+              const isSelected =
+                isDesktop && summary.property.id === selectedPropertyId;
 
               return (
                 <button
                   key={summary.property.id}
                   type="button"
                   onClick={() => setSelectedPropertyId(summary.property.id)}
-                  className="ops-card flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+                  aria-current={isSelected ? 'true' : undefined}
+                  className="ops-card ops-card--interactive flex w-full items-center justify-between gap-3 text-left cursor-pointer lg:p-3.5"
+                  style={
+                    isSelected
+                      ? {
+                          backgroundColor: 'var(--color-sage)',
+                          borderColor: 'var(--color-forest-ink)',
+                          borderWidth: '2px',
+                        }
+                      : undefined
+                  }
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <h2
-                      className="truncate text-[16px] font-semibold leading-snug"
+                      className="truncate text-[16px] lg:text-[14.5px] font-semibold leading-snug"
                       style={{ color: 'var(--color-charcoal)' }}
                     >
                       {summary.property.name}
                     </h2>
                     <p
-                      className="truncate text-[13px] font-medium"
+                      className="truncate text-[13px] lg:text-[12px] font-medium"
                       style={{ color: 'var(--color-graphite)' }}
                     >
                       {summary.ownerName ?? 'No owner assigned'}
                     </p>
                     {summary.unallocatedCredit > 0 && (
                       <div className="pt-0.5">
-                        <span className="ops-pill ops-pill--sage ops-tabular">
+                        <span className="ops-pill ops-pill--sage ops-tabular text-[11px] py-0.5 px-2">
                           Credit: {formatAed(summary.unallocatedCredit)}
                         </span>
                       </div>
@@ -480,6 +533,7 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
                     <ChevronRight
                       size={18}
                       strokeWidth={1.75}
+                      className="lg:hidden"
                       style={{ color: 'var(--color-graphite)' }}
                       aria-hidden="true"
                     />
@@ -487,6 +541,41 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
                 </button>
               );
             })}
+          </div>
+        )}
+        </div>
+
+        {/* Right Detail Pane (Desktop Master-Detail ≥1024px) */}
+        {isDesktop && (
+          <div className="hidden lg:block lg:col-span-8 min-w-0">
+            {selectedPropertySummary && user ? (
+              <PropertyOwnerDetailView
+                key={selectedPropertySummary.property.id}
+                summary={selectedPropertySummary}
+                loadingBookingId={loadingBookingId}
+                embedded
+                onBack={() => setSelectedPropertyId(null)}
+                onOpenBooking={handleOpenBooking}
+                onCreateTransfer={handleCreateTransfer}
+                onReleasePrepaidDate={handleReleasePrepaidDate}
+              />
+            ) : !loading && !error ? (
+              <div className="ops-card py-16 text-center space-y-1.5">
+                <p
+                  className="text-[15px] font-semibold"
+                  style={{ color: 'var(--color-charcoal)' }}
+                >
+                  Select a property
+                </p>
+                <p
+                  className="text-[13px]"
+                  style={{ color: 'var(--color-graphite)' }}
+                >
+                  Choose a farm stay from the list to review pending payouts,
+                  completed transfers, and its owner calendar.
+                </p>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

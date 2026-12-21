@@ -1,13 +1,16 @@
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsTabletOrUp } from '../lib/mediaQuery';
 import {
   useAutoAlignFocusedInput,
+  useEscapeKey,
   useViewportLock,
   useVisualViewportFrame,
 } from '../lib/viewport';
 
 export interface ViewportSheetRenderState {
   isKeyboardOpen: boolean;
+  isDesktop: boolean;
 }
 
 type SheetChildren =
@@ -18,6 +21,8 @@ interface FullScreenSheetProps {
   zIndex?: number;
   animationClass?: string;
   backgroundColor?: string;
+  desktopWidthClass?: string;
+  onBackdropClick?: () => void;
   role?: string;
   ariaModal?: boolean;
   ariaLabel?: string;
@@ -26,15 +31,20 @@ interface FullScreenSheetProps {
 }
 
 /**
- * Full-screen sheet portaled to document.body.
- * Renders an opaque full-layout-viewport backdrop behind a visual-viewport-bound
- * flex frame so the underlying page never bleeds through the gap above the
- * mobile software keyboard or floating accessory bar.
+ * Full-screen sheet on mobile (<768px), right-anchored Slide-Over panel on
+ * tablet/desktop (≥768px), portaled to document.body.
+ *
+ * On mobile, renders an opaque full-layout-viewport backdrop behind a
+ * visual-viewport-bound flex frame so the underlying page never bleeds through
+ * the gap above the software keyboard. On tablet/desktop, uses 'modal' lock so
+ * the dimmed workspace remains visible behind the slide-over panel.
  */
 export function FullScreenSheet({
   zIndex = 50,
   animationClass = 'ops-animate-push-in',
   backgroundColor = 'var(--color-bone)',
+  desktopWidthClass = 'md:w-[min(680px,92vw)]',
+  onBackdropClick,
   role,
   ariaModal,
   ariaLabel,
@@ -42,10 +52,45 @@ export function FullScreenSheet({
   children,
 }: FullScreenSheetProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const isTabletOrUp = useIsTabletOrUp();
 
-  useViewportLock(true, 'fullscreen');
-  const { isKeyboardOpen } = useVisualViewportFrame(frameRef, true);
-  useAutoAlignFocusedInput(frameRef, true);
+  useViewportLock(true, isTabletOrUp ? 'modal' : 'fullscreen');
+  const { isKeyboardOpen } = useVisualViewportFrame(frameRef, !isTabletOrUp);
+  useAutoAlignFocusedInput(frameRef, !isTabletOrUp);
+  useEscapeKey(isTabletOrUp && Boolean(onBackdropClick), onBackdropClick);
+
+  const renderState: ViewportSheetRenderState = {
+    isKeyboardOpen: isTabletOrUp ? false : isKeyboardOpen,
+    isDesktop: isTabletOrUp,
+  };
+
+  if (isTabletOrUp) {
+    return createPortal(
+      <div
+        className="ops-animate-scrim fixed inset-0 flex justify-end"
+        style={{ zIndex, backgroundColor: 'var(--color-scrim)' }}
+        onClick={onBackdropClick}
+      >
+        <div
+          ref={frameRef}
+          role={role}
+          aria-modal={ariaModal ?? true}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          onClick={(e) => e.stopPropagation()}
+          className={`ops-animate-slide-over-in relative flex h-full w-full flex-col overflow-hidden border-l ${desktopWidthClass}`}
+          style={{
+            backgroundColor,
+            borderColor: 'var(--color-moss)',
+            boxShadow: 'none',
+          }}
+        >
+          {typeof children === 'function' ? children(renderState) : children}
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   return createPortal(
     <div
@@ -65,9 +110,7 @@ export function FullScreenSheet({
           backgroundColor,
         }}
       >
-        {typeof children === 'function'
-          ? children({ isKeyboardOpen })
-          : children}
+        {typeof children === 'function' ? children(renderState) : children}
       </div>
     </div>,
     document.body
@@ -82,10 +125,8 @@ interface BottomSheetProps {
 }
 
 /**
- * Bottom sheet / drawer portaled to document.body.
- * Anchors the sheet to the live visualViewport so it sits cleanly above the
- * mobile software keyboard, with a flat opaque apron beneath the frame while
- * the keyboard is open to hide any gap above floating accessory bars.
+ * Bottom sheet / drawer on mobile (<768px), centered modal dialog on
+ * tablet/desktop (≥768px), portaled to document.body.
  */
 export function BottomSheet({
   zIndex = 60,
@@ -94,10 +135,17 @@ export function BottomSheet({
   children,
 }: BottomSheetProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const isTabletOrUp = useIsTabletOrUp();
 
   useViewportLock(true, 'modal');
-  const { isKeyboardOpen } = useVisualViewportFrame(frameRef, true);
-  useAutoAlignFocusedInput(frameRef, true);
+  const { isKeyboardOpen } = useVisualViewportFrame(frameRef, !isTabletOrUp);
+  useAutoAlignFocusedInput(frameRef, !isTabletOrUp);
+  useEscapeKey(isTabletOrUp && Boolean(onBackdropClick), onBackdropClick);
+
+  const renderState: ViewportSheetRenderState = {
+    isKeyboardOpen: isTabletOrUp ? false : isKeyboardOpen,
+    isDesktop: isTabletOrUp,
+  };
 
   return createPortal(
     <div
@@ -107,18 +155,16 @@ export function BottomSheet({
     >
       <div
         ref={frameRef}
-        className="pointer-events-none absolute inset-x-0 flex items-end justify-center"
+        className="pointer-events-none absolute inset-x-0 flex items-end md:items-center justify-center md:p-6"
         style={{
           top: 0,
           height: '100%',
-          paddingTop: 'max(12px, var(--safe-top))',
+          paddingTop: isTabletOrUp ? undefined : 'max(12px, var(--safe-top))',
         }}
       >
-        {typeof children === 'function'
-          ? children({ isKeyboardOpen })
-          : children}
+        {typeof children === 'function' ? children(renderState) : children}
 
-        {isKeyboardOpen && (
+        {!isTabletOrUp && isKeyboardOpen && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-full mx-auto w-full max-w-[430px]"

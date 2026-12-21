@@ -5,7 +5,6 @@ import {
   buildOwnerCalendarMonth,
   formatCompactCalendarAmount,
   formatDaysLabel,
-  type OwnerCalendarDayCell,
   type OwnerCalendarSpanSegment,
   type OwnerCalendarWeekRow,
 } from '../lib/ownerCalendar';
@@ -99,22 +98,31 @@ function getSegmentLabel(seg: OwnerCalendarSpanSegment): string {
   return seg.spanCols >= 2 ? `AED ${amountText}` : amountText;
 }
 
-function getDayCellRoundingClass(
-  cell: Extract<OwnerCalendarDayCell, { kind: 'day' }>,
+function getDayCellSpanClasses(
+  connectsLeft: boolean,
+  connectsRight: boolean,
   isSelected: boolean
-): string {
-  if (isSelected || !cell.primaryStatus) {
-    return 'rounded-[10px]';
+): { insetClass: string; radiusClass: string } {
+  if (isSelected) {
+    return {
+      insetClass: 'left-[3px] right-[3px] md:left-[5px] md:right-[5px]',
+      radiusClass: 'rounded-[10px] md:rounded-[12px]',
+    };
   }
 
-  const classes: string[] = [];
-  if (cell.isRangeStart) classes.push('rounded-l-[10px]');
-  if (cell.isRangeEnd) classes.push('rounded-r-[10px]');
-  if (!cell.isRangeStart && !cell.isRangeEnd && cell.isRangeMiddle) {
-    classes.push('rounded-none');
-  }
+  const leftInset = connectsLeft ? 'left-0' : 'left-[3px] md:left-[5px]';
+  const rightInset = connectsRight ? 'right-0' : 'right-[3px] md:right-[5px]';
+  const leftRadius = connectsLeft
+    ? 'rounded-l-none'
+    : 'rounded-l-[10px] md:rounded-l-[12px]';
+  const rightRadius = connectsRight
+    ? 'rounded-r-none'
+    : 'rounded-r-[10px] md:rounded-r-[12px]';
 
-  return classes.length > 0 ? classes.join(' ') : 'rounded-[10px]';
+  return {
+    insetClass: `${leftInset} ${rightInset}`,
+    radiusClass: `${leftRadius} ${rightRadius}`,
+  };
 }
 
 export function PropertyOwnerCalendarView({
@@ -244,7 +252,7 @@ export function PropertyOwnerCalendarView({
     });
 
     const totalLanes = Math.max(week.laneCount, maxPrepaidLane + 1);
-    const rowMinHeight = `${54 + Math.max(0, totalLanes - 1) * 20}px`;
+    const rowMinHeight = `${60 + Math.max(0, totalLanes - 1) * 24}px`;
 
     return (
       <div
@@ -252,17 +260,37 @@ export function PropertyOwnerCalendarView({
         className="relative"
         style={{ minHeight: rowMinHeight }}
       >
-        {/* Base 7-Column Day Grid */}
+        {/* Base 7-Column Day Grid (gap-0 so multi-day stays connect seamlessly; separate days get edge insets) */}
         <div className="grid grid-cols-7">
-          {week.days.map((cell) => {
+          {week.days.map((cell, colIdx) => {
             if (cell.kind === 'empty') {
               return <div key={cell.key} aria-hidden="true" />;
             }
 
+            const col = colIdx + 1;
+            const connectsLeft = week.segments.some((seg) => {
+              const segEnd = seg.startCol + seg.spanCols - 1;
+              return (
+                (seg.startCol < col && col <= segEnd) ||
+                (!seg.startsInWeek && seg.startCol === col)
+              );
+            });
+            const connectsRight = week.segments.some((seg) => {
+              const segEnd = seg.startCol + seg.spanCols - 1;
+              return (
+                (seg.startCol <= col && col < segEnd) ||
+                (!seg.endsInWeek && segEnd === col)
+              );
+            });
+
             const isSelected = selectedDate === cell.isoDate;
             const isToday = cell.isoDate === todayIso;
             const hasPrepaid = cell.prepaidDates.length > 0;
-            const roundingClass = getDayCellRoundingClass(cell, isSelected);
+            const { insetClass, radiusClass } = getDayCellSpanClasses(
+              connectsLeft,
+              connectsRight,
+              isSelected
+            );
             const fillColor =
               cell.primaryStatus !== null
                 ? getDayFillColor(cell.primaryStatus)
@@ -298,17 +326,25 @@ export function PropertyOwnerCalendarView({
                     ? ', no bookings'
                     : ''
                 }`}
-                className={`relative flex flex-col items-center justify-start pt-1 cursor-pointer transition-opacity ${roundingClass}`}
+                className="relative flex flex-col items-center justify-start border-0 bg-transparent p-0 pt-1.5 cursor-pointer transition-opacity"
                 style={{
                   minHeight: rowMinHeight,
-                  backgroundColor: fillColor,
-                  border: isSelected
-                    ? '2px solid var(--color-forest-ink)'
-                    : '2px solid transparent',
                 }}
               >
+                {/* Edge-aware background tile: seamless across multi-day spans, padded between separate dates */}
                 <span
-                  className="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1 text-[13px] font-semibold leading-none ops-tabular"
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-y-0 ${insetClass} ${radiusClass}`}
+                  style={{
+                    backgroundColor: fillColor,
+                    border: isSelected
+                      ? '2px solid var(--color-forest-ink)'
+                      : '2px solid transparent',
+                  }}
+                />
+
+                <span
+                  className="relative z-10 inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1 text-[13px] font-semibold leading-none ops-tabular"
                   style={{
                     backgroundColor: dayBadgeBg,
                     color:
@@ -322,7 +358,7 @@ export function PropertyOwnerCalendarView({
 
                 {isToday && (
                   <span
-                    className="mt-[2px] h-[2px] w-3 rounded-full"
+                    className="relative z-10 mt-[2px] h-[2px] w-3 rounded-full"
                     style={{ backgroundColor: 'var(--color-forest-ink)' }}
                     aria-hidden="true"
                   />
@@ -334,7 +370,7 @@ export function PropertyOwnerCalendarView({
 
         {/* Spanning Booking-Bar & Pre-Paid Overlay */}
         {totalLanes > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-[28px] space-y-[2px] px-[1px]">
+          <div className="pointer-events-none absolute inset-x-0 top-[31px] space-y-1">
             {Array.from({ length: totalLanes }, (_, lane) => {
               const laneSegments = week.segments.filter(
                 (seg) => seg.lane === lane
@@ -344,20 +380,20 @@ export function PropertyOwnerCalendarView({
               );
 
               return (
-                <div key={lane} className="grid grid-cols-7 h-[18px]">
+                <div key={lane} className="grid grid-cols-7 h-[20px]">
                   {laneSegments.map((seg) => {
                     const segStyle = getSegmentStyle(seg.booking.payout_status);
                     const leftRoundClass = seg.startsInWeek
-                      ? 'rounded-l-full ml-[1px]'
+                      ? 'rounded-l-full ml-[6px] md:ml-[11px]'
                       : 'rounded-l-none';
                     const rightRoundClass = seg.endsInWeek
-                      ? 'rounded-r-full mr-[1px]'
+                      ? 'rounded-r-full mr-[6px] md:mr-[11px]'
                       : 'rounded-r-none';
 
                     return (
                       <div
                         key={seg.key}
-                        className={`flex h-[18px] items-center justify-center overflow-hidden px-1 text-[9.5px] font-semibold leading-none ops-tabular ${leftRoundClass} ${rightRoundClass}`}
+                        className={`flex h-[20px] items-center justify-center overflow-hidden px-1.5 text-[10px] font-semibold leading-none ops-tabular ${leftRoundClass} ${rightRoundClass}`}
                         style={{
                           ...segStyle,
                           gridColumn: `${seg.startCol} / span ${seg.spanCols}`,
@@ -380,7 +416,7 @@ export function PropertyOwnerCalendarView({
                   {lanePrepaid.map((item) => (
                     <div
                       key={`prepaid-${item.isoDate}`}
-                      className="mx-[1px] flex h-[18px] items-center justify-center overflow-hidden rounded-full px-1 text-[9.5px] font-semibold leading-none ops-tabular"
+                      className="mx-[6px] md:mx-[11px] flex h-[20px] items-center justify-center overflow-hidden rounded-full px-1.5 text-[10px] font-semibold leading-none ops-tabular"
                       style={{
                         backgroundColor: hidePrepaidHighlight
                           ? 'var(--color-sage)'
@@ -605,7 +641,7 @@ export function PropertyOwnerCalendarView({
         </div>
 
         {/* 5. Week Rows */}
-        <div className="space-y-1">{weeks.map(renderWeekRow)}</div>
+        <div className="space-y-1.5 md:space-y-2.5">{weeks.map(renderWeekRow)}</div>
       </div>
 
       {/* Selected-Day Panel */}

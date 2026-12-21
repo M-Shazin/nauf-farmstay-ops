@@ -369,6 +369,8 @@ export function AddOwnerTransferDrawer({
       zIndex={60}
       animationClass="ops-animate-fullscreen-up"
       backgroundColor="var(--color-bone)"
+      desktopWidthClass="md:w-[min(680px,92vw)]"
+      onBackdropClick={onClose}
       role="dialog"
       ariaModal
       ariaLabelledBy="add-owner-payment-title"
@@ -389,7 +391,7 @@ export function AddOwnerTransferDrawer({
               paddingTop: 'max(16px, var(--safe-top))',
             }}
           >
-            <div className="mx-auto flex max-w-[430px] items-center justify-between gap-3">
+            <div className="mx-auto flex max-w-[430px] md:max-w-none md:px-2 items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2
                   id="add-owner-payment-title"
@@ -424,7 +426,7 @@ export function AddOwnerTransferDrawer({
 
           {/* Scrollable Body */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-6">
-            <div className="mx-auto max-w-[430px] space-y-4">
+            <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-4">
               {hasExistingCredit && (
                 <div
                   className="rounded-[20px] border p-4 space-y-1.5"
@@ -579,7 +581,7 @@ export function AddOwnerTransferDrawer({
                 : 'max(20px, var(--safe-bottom))',
             }}
           >
-            <div className="mx-auto max-w-[430px]">
+            <div className="mx-auto max-w-[430px] md:max-w-none md:px-2">
               <button type="submit" className="ops-btn-primary w-full">
                 Continue to Bookings
               </button>
@@ -601,7 +603,7 @@ export function AddOwnerTransferDrawer({
               paddingTop: 'max(14px, var(--safe-top))',
             }}
           >
-            <div className="mx-auto max-w-[430px] space-y-3">
+            <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-3">
               {/* Row 1: Back, Title, Close */}
               <div className="flex items-center gap-3">
                 <button
@@ -726,7 +728,7 @@ export function AddOwnerTransferDrawer({
 
           {/* Scrollable Body */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
-            <div className="mx-auto max-w-[430px] space-y-3">
+            <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-3">
               {submitError && (
                 <div
                   role="alert"
@@ -1275,7 +1277,7 @@ export function AddOwnerTransferDrawer({
                 : 'max(20px, var(--safe-bottom))',
             }}
           >
-            <div className="mx-auto max-w-[430px] space-y-2">
+            <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-2">
               {isOverAllocated ? (
                 <p
                   role="alert"

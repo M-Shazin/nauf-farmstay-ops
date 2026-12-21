@@ -138,16 +138,17 @@ export function PropertySelect({
           >
             <div
               ref={frameRef}
-              className="pointer-events-none absolute inset-x-0 flex items-stretch justify-center"
+              className="pointer-events-none absolute inset-x-0 flex items-stretch md:items-center justify-center md:p-6"
               style={{ top: 0, height: '100%' }}
             >
               <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="ops-animate-sheet-up pointer-events-auto flex h-full w-full max-w-[430px] flex-col"
+                className="ops-animate-sheet-up md:ops-animate-modal-in pointer-events-auto flex h-full md:h-auto md:max-h-[75dvh] w-full max-w-[430px] md:max-w-[520px] flex-col md:overflow-hidden md:rounded-[20px] md:border"
                 style={{
                   backgroundColor: 'var(--color-white)',
+                  borderColor: 'var(--color-moss)',
                   paddingTop: 'var(--safe-top)',
                 }}
                 onClick={(e) => e.stopPropagation()}

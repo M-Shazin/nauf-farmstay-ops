@@ -206,18 +206,22 @@ export function AvailabilityCalendarSheet({
       onBackdropClick={onClose}
       sheetBackgroundColor="var(--color-white)"
     >
-      {({ isKeyboardOpen }) => (
+      {({ isKeyboardOpen, isDesktop }) => (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="availability-calendar-title"
-          className="ops-animate-sheet-up pointer-events-auto w-full max-w-[430px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] border-t px-4 pt-4"
+          className={`${
+            isDesktop ? 'ops-animate-modal-in' : 'ops-animate-sheet-up'
+          } pointer-events-auto w-full max-w-[430px] md:max-w-[520px] max-h-full overflow-y-auto overscroll-contain rounded-t-[20px] md:rounded-[20px] border-t md:border px-4 md:px-6 pt-4 md:pt-5`}
           style={{
             backgroundColor: 'var(--color-white)',
             borderColor: 'var(--color-moss)',
-            paddingBottom: isKeyboardOpen
-              ? '12px'
-              : 'max(20px, var(--safe-bottom))',
+            paddingBottom: isDesktop
+              ? '24px'
+              : isKeyboardOpen
+                ? '12px'
+                : 'max(20px, var(--safe-bottom))',
           }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -425,7 +429,7 @@ export function AvailabilityCalendarSheet({
             </div>
 
             {/* Weekday Header */}
-            <div className="grid grid-cols-7 gap-1.5 text-center">
+            <div className="grid grid-cols-7 gap-1.5 md:gap-2 text-center">
               {WEEKDAYS.map((wd) => (
                 <div
                   key={wd}
@@ -441,7 +445,7 @@ export function AvailabilityCalendarSheet({
             <div className="overflow-hidden">
               <div
                 key={`sheet-grid-${viewYear}-${viewMonth}`}
-                className={`grid grid-cols-7 gap-1.5 ${
+                className={`grid grid-cols-7 gap-1.5 md:gap-2 ${
                   monthDirection === 'next'
                     ? 'ops-animate-cal-next'
                     : monthDirection === 'prev'

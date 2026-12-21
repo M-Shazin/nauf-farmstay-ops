@@ -90,13 +90,13 @@ export function AnalyticsPage({ role }: AnalyticsPageProps) {
   }
 
   return (
-    <section className="pb-4 space-y-4">
+    <section className="pb-4 md:px-6 lg:px-8 md:pt-6 space-y-4 md:space-y-5">
       {/* Forest Ink Header & 3-Tab Switcher */}
       <header
-        className="px-4 pt-5 pb-4 space-y-4"
+        className="px-4 md:px-6 pt-5 pb-4 md:py-5 space-y-4 md:rounded-[20px] md:space-y-0 md:flex md:items-center md:justify-between md:gap-4"
         style={{ backgroundColor: 'var(--color-forest-ink)' }}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between md:justify-start gap-3">
           <h1 className="ops-screen-title ops-screen-title--on-forest">
             Insights
           </h1>
@@ -117,7 +117,7 @@ export function AnalyticsPage({ role }: AnalyticsPageProps) {
         <div
           role="tablist"
           aria-label="Insights views"
-          className="relative grid grid-cols-3 gap-1 rounded-full border p-1"
+          className="relative grid grid-cols-3 gap-1 rounded-full border p-1 md:w-[340px] md:shrink-0"
           style={{
             borderRadius: 'var(--radius-pill)',
             backgroundColor: 'rgba(241, 239, 223, 0.12)',
@@ -166,7 +166,7 @@ export function AnalyticsPage({ role }: AnalyticsPageProps) {
         </div>
       </header>
 
-      <div key={subTab} className="ops-animate-fade-in px-4">
+      <div key={subTab} className="ops-animate-fade-in px-4 md:px-0">
         {subTab === 'overall' && (
           <CeoOverallSection
             availableYears={availableYears}

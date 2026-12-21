@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BottomNav } from './BottomNav';
+import { SideNav } from './SideNav';
 import { ToastProvider } from '../lib/toast';
 import {
   useKeyboardOpen,
@@ -46,28 +47,48 @@ export function AppShell({ profile }: AppShellProps) {
     <ToastProvider>
       <div
         id="ops-app-shell"
-        className="min-h-dvh"
+        className="min-h-dvh md:h-dvh md:overflow-hidden"
         style={{ backgroundColor: 'var(--color-bone)' }}
       >
-        <main
-          className="ops-app-main"
-          style={
-            isKeyboardOpen
-              ? { paddingBottom: 'max(20px, var(--safe-bottom))' }
-              : undefined
-          }
+        <div
+          className="md:mx-auto md:flex md:h-full md:w-full md:gap-3 md:p-3 lg:gap-4 lg:p-4"
+          style={{ maxWidth: 'var(--desktop-max-width)' }}
         >
-          <div key={activeTab} className="ops-animate-page-in">
-            {activeTab === 'bookings' && <BookingsPage role={profile.role} />}
-            {activeTab === 'availability' && <AvailabilityPage />}
-            {activeTab === 'properties' && <PropertiesPage />}
-            {activeTab === 'owner_amounts' && (
-              <OwnerAmountsPage role={profile.role} />
-            )}
-            {activeTab === 'insights' && <AnalyticsPage role={profile.role} />}
-            {activeTab === 'profile' && <ProfilePage />}
+          <SideNav
+            profile={profile}
+            activeTab={activeTab}
+            onSelectTab={handleSelectTab}
+          />
+
+          <div
+            className="md:flex-1 md:min-w-0 md:h-full md:overflow-y-auto md:overscroll-contain md:rounded-[24px] md:border md:bg-white"
+            style={{ borderColor: 'var(--color-moss)' }}
+          >
+            <main
+              className="ops-app-main"
+              style={
+                isKeyboardOpen
+                  ? { paddingBottom: 'max(20px, var(--safe-bottom))' }
+                  : undefined
+              }
+            >
+              <div key={activeTab} className="ops-animate-page-in">
+                {activeTab === 'bookings' && (
+                  <BookingsPage role={profile.role} />
+                )}
+                {activeTab === 'availability' && <AvailabilityPage />}
+                {activeTab === 'properties' && <PropertiesPage />}
+                {activeTab === 'owner_amounts' && (
+                  <OwnerAmountsPage role={profile.role} />
+                )}
+                {activeTab === 'insights' && (
+                  <AnalyticsPage role={profile.role} />
+                )}
+                {activeTab === 'profile' && <ProfilePage />}
+              </div>
+            </main>
           </div>
-        </main>
+        </div>
 
         <BottomNav
           role={profile.role}
