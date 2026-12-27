@@ -1,5 +1,6 @@
 import { Check, Clock, MessageCircle } from 'lucide-react';
 import { formatTime12h, formatTurnoverDetail } from '../lib/availability';
+import { getConfirmationBadgeMeta } from '../lib/confirmationsLogic';
 import { formatAed, formatShortDate, toWhatsAppUrl } from '../lib/format';
 import { getDisplayGuestName } from '../lib/legacyContactParser';
 import type {
@@ -96,6 +97,7 @@ export function BookingsTable({
                   : dayTypeSlug === 'working_day'
                     ? 'ops-pill'
                     : 'ops-pill ops-pill--sky';
+              const confBadge = !isCancelled ? getConfirmationBadgeMeta(booking) : null;
 
               const balanceText = isCancelled
                 ? booking.total_paid > 0
@@ -207,6 +209,11 @@ export function BookingsTable({
                           }
                         >
                           {dayType.name}
+                        </span>
+                      )}
+                      {confBadge && confBadge.state !== 'not_sent' && (
+                        <span className={`${confBadge.pillClass} text-[11px] py-0.5 px-2`}>
+                          {confBadge.shortLabel}
                         </span>
                       )}
                     </div>

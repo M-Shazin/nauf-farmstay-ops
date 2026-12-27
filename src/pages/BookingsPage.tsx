@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
+  Bell,
   CheckSquare,
   LayoutGrid,
   Plus,
@@ -46,6 +47,10 @@ import { BulkEditBookingsSheet } from '../components/BulkEditBookingsSheet';
 
 interface BookingsPageProps {
   role: UserRole;
+  unreadCount?: number;
+  onOpenNotifications?: () => void;
+  openBookingId?: string | null;
+  onOpenBookingHandled?: () => void;
 }
 
 const FILTER_OPTIONS: Array<{ id: BookingFilter; label: string }> = [
@@ -56,7 +61,13 @@ const FILTER_OPTIONS: Array<{ id: BookingFilter; label: string }> = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
-export function BookingsPage({ role }: BookingsPageProps) {
+export function BookingsPage({
+  role,
+  unreadCount = 0,
+  onOpenNotifications,
+  openBookingId = null,
+  onOpenBookingHandled,
+}: BookingsPageProps) {
   const { user } = useAuth();
   const [bookings, setBookings] = useState<BookingListItem[]>([]);
   const [properties, setProperties] = useState<PropertyOption[]>([]);
@@ -112,6 +123,37 @@ export function BookingsPage({ role }: BookingsPageProps) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Auto-open a booking when staff taps a notification
+  useEffect(() => {
+    if (!openBookingId || loading) return;
+    const match = bookings.find((b) => b.id === openBookingId);
+    if (match) {
+      setEditingBooking(match);
+      setSheetOpen(true);
+      onOpenBookingHandled?.();
+    } else {
+      // Refresh once in case the booking was just created on another device
+      let cancelled = false;
+      void (async () => {
+        try {
+          const rows = await fetchBookings();
+          if (cancelled) return;
+          setBookings(rows);
+          const refreshed = rows.find((b) => b.id === openBookingId);
+          if (refreshed) {
+            setEditingBooking(refreshed);
+            setSheetOpen(true);
+          }
+        } finally {
+          if (!cancelled) onOpenBookingHandled?.();
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [openBookingId, loading, bookings, onOpenBookingHandled]);
 
   const reloadAfterSpecialDaysOrBulk = useCallback(async () => {
     const [bookingRows, dayTypeRows, specialDayRows] = await Promise.all([
@@ -345,19 +387,48 @@ export function BookingsPage({ role }: BookingsPageProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenNew}
-          className="ops-btn-primary px-4 md:px-5 py-2.5 min-h-[44px] text-[14px]"
-        >
-          <Plus
-            size={18}
-            strokeWidth={2.2}
-            style={{ color: 'var(--color-vivid-lime)' }}
-            aria-hidden="true"
-          />
-          New Booking
-        </button>
+        <div className="flex items-center gap-2">
+          {onOpenNotifications && (
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              className="ops-pressable md:hidden relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full border cursor-pointer"
+              style={{
+                backgroundColor: unreadCount > 0 ? 'var(--color-sage)' : 'var(--color-white)',
+                borderColor: unreadCount > 0 ? 'var(--color-forest-ink)' : 'var(--color-moss)',
+                color: 'var(--color-forest-ink)',
+              }}
+            >
+              <Bell size={18} strokeWidth={2} aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span
+                  className="ops-tabular absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-bold"
+                  style={{
+                    backgroundColor: 'var(--color-forest-ink)',
+                    color: 'var(--color-vivid-lime)',
+                  }}
+                >
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenNew}
+            className="ops-btn-primary px-4 md:px-5 py-2.5 min-h-[44px] text-[14px]"
+          >
+            <Plus
+              size={18}
+              strokeWidth={2.2}
+              style={{ color: 'var(--color-vivid-lime)' }}
+              aria-hidden="true"
+            />
+            New Booking
+          </button>
+        </div>
       </header>
 
       {/* Desktop & Tablet 4-Stat Executive KPI Strip */}

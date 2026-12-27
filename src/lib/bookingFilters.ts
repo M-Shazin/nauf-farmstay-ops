@@ -1,4 +1,5 @@
 import { FINAL_AMOUNT_MEDIUM_NOT_SET } from './constants.ts';
+import { getConfirmationBadgeState } from './confirmationsLogic.ts';
 import { formatShortDate, getTodayIsoDate } from './format.ts';
 import type {
   BookingFilter,
@@ -6,6 +7,7 @@ import type {
   BookingListItem,
   BookingSortBy,
   BookingStatus,
+  ConfirmationFilterStatus,
   DateRangePreset,
   DayTypeRecord,
   PropertyOption,
@@ -21,8 +23,20 @@ export const DEFAULT_BOOKING_FILTERS: BookingFiltersState = {
   bookingStatuses: [],
   paymentMediums: [],
   dayTypeIds: [],
+  confirmationStatus: 'all',
   sortBy: 'check_in_desc',
 };
+
+export const CONFIRMATION_STATUS_FILTER_OPTIONS: Array<{
+  id: ConfirmationFilterStatus;
+  label: string;
+}> = [
+  { id: 'all', label: 'All' },
+  { id: 'not_sent', label: 'Not Sent' },
+  { id: 'awaiting_guest', label: 'Awaiting Guest' },
+  { id: 'received', label: 'ID & Form Received' },
+  { id: 'needs_attention', label: 'Needs Attention' },
+];
 
 export function deriveBookingYears(bookings: BookingListItem[]): number[] {
   const years = new Set<number>([new Date().getFullYear(), 2027]);
@@ -211,6 +225,35 @@ export function filterAndSortBookings(
       return false;
     }
 
+    // 5c. Entry form & ID confirmation status
+    if (filters.confirmationStatus !== 'all') {
+      const confState = getConfirmationBadgeState(item);
+      if (filters.confirmationStatus === 'not_sent' && confState !== 'not_sent') {
+        return false;
+      }
+      if (
+        filters.confirmationStatus === 'awaiting_guest' &&
+        confState !== 'awaiting_guest'
+      ) {
+        return false;
+      }
+      if (
+        filters.confirmationStatus === 'received' &&
+        confState !== 'received' &&
+        confState !== 'id_deleted'
+      ) {
+        return false;
+      }
+      if (
+        filters.confirmationStatus === 'needs_attention' &&
+        confState !== 'reupload_requested' &&
+        confState !== 'check_id' &&
+        confState !== 'needs_resign'
+      ) {
+        return false;
+      }
+    }
+
     // 6. Free-text search
     if (!q) return true;
 
@@ -307,6 +350,7 @@ export function countActiveSheetFilters(filters: BookingFiltersState): number {
   if (filters.bookingStatuses.length > 0) count += 1;
   if (filters.paymentMediums.length > 0) count += 1;
   if (filters.dayTypeIds.length > 0) count += 1;
+  if (filters.confirmationStatus !== 'all') count += 1;
   if (filters.sortBy !== 'check_in_desc') count += 1;
   return count;
 }
@@ -322,6 +366,7 @@ export function hasActiveBookingFilter(
     filters.bookingStatuses.length > 0 ||
     filters.paymentMediums.length > 0 ||
     filters.dayTypeIds.length > 0 ||
+    filters.confirmationStatus !== 'all' ||
     searchQuery.trim().length > 0
   );
 }
@@ -506,6 +551,20 @@ export function buildActiveFilterChips(
       onRemove: (prev) => ({
         ...prev,
         dayTypeIds: prev.dayTypeIds.filter((id) => id !== dtId),
+      }),
+    });
+  }
+
+  if (filters.confirmationStatus !== 'all') {
+    const confOpt = CONFIRMATION_STATUS_FILTER_OPTIONS.find(
+      (opt) => opt.id === filters.confirmationStatus
+    );
+    chips.push({
+      key: 'confirmationStatus',
+      label: `Form: ${confOpt?.label ?? filters.confirmationStatus}`,
+      onRemove: (prev) => ({
+        ...prev,
+        confirmationStatus: 'all',
       }),
     });
   }

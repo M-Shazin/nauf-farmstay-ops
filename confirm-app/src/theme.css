@@ -1,0 +1,174 @@
+/* Nauf Farmstays — Guest Check-In Folio (Flat, Editorial, Paper-on-Bone) */
+
+:root {
+  --color-bone: #f1efdf;
+  --color-paper: #ffffff;
+  --color-ledger: #f7f5eb;
+  --color-field: #fcfbf7;
+  --color-forest-ink: #07503f;
+  --color-charcoal: #212529;
+  --color-graphite: #525550;
+  --color-rule: #e7e4d7;
+  --color-border: #d6dac8;
+  --color-input-border: #cfd4c0;
+  --color-sage: #e6ecd5;
+  --color-peach: #fceace;
+  --color-peach-border: #d9b27a;
+  --color-terracotta: #f5d8d4;
+  --color-deep-rust: #7a261f;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-bone);
+    color: var(--color-charcoal);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+  }
+
+  button,
+  a,
+  input,
+  textarea {
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  input,
+  textarea {
+    font-family: var(--font-sans);
+    font-size: 16px;
+  }
+}
+
+@layer components {
+  .folio-sheet {
+    background-color: var(--color-paper);
+    border: 1px solid var(--color-border);
+    border-top: 4px solid var(--color-forest-ink);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .folio-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(28px, 6.5vw, 36px);
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    color: var(--color-charcoal);
+  }
+
+  .folio-section-heading {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--color-forest-ink);
+  }
+
+  .folio-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-graphite);
+    margin-bottom: 6px;
+  }
+
+  .folio-tabular {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .folio-divider {
+    border-top: 1px solid var(--color-rule);
+  }
+
+  .folio-input {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 13px;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    color: var(--color-charcoal);
+    background-color: var(--color-field);
+    border: 1px solid var(--color-input-border);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .folio-input::placeholder {
+    color: #8a8d85;
+  }
+
+  .folio-input:focus {
+    background-color: var(--color-paper);
+    border-color: var(--color-forest-ink);
+  }
+
+  .folio-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 12px 24px;
+    border-radius: 10px;
+    background-color: var(--color-forest-ink);
+    color: var(--color-bone);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    border: 1px solid var(--color-forest-ink);
+    cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+
+  .folio-btn-primary:hover:not(:disabled) {
+    background-color: #053e31;
+  }
+
+  .folio-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .folio-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background-color: transparent;
+    color: var(--color-charcoal);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--color-input-border);
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .folio-btn-ghost:hover:not(:disabled) {
+    background-color: var(--color-ledger);
+    border-color: var(--color-forest-ink);
+  }
+
+  .folio-btn-ghost:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}

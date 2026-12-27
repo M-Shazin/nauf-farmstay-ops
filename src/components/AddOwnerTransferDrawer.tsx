@@ -5,10 +5,17 @@ import { getStayCoveredDates } from '../lib/availability';
 import { formatAed, formatShortDate } from '../lib/format';
 import { formatDaysLabel } from '../lib/ownerCalendar';
 import {
+  computeDefaultOwnerAmount,
+  computeDefaultPrepaidDateAmount,
+  type DefaultOwnerAmountResult,
+  type OwnerRateHistoryEntry,
+} from '../lib/ownerDefaultAmount';
+import {
   computeAllocationSummary,
   filterBookingsForAllocation,
   roundCurrency,
 } from '../lib/ownerPaymentAllocation';
+import type { DayTypeRecord, SpecialDayRecord } from '../types/bookings';
 import type {
   CreateOwnerTransferInput,
   OwnerPendingBooking,
@@ -28,6 +35,9 @@ interface AddOwnerTransferDrawerProps {
   pendingBookings: OwnerPendingBooking[];
   existingPrepaidDates: OwnerPrepaidDateRecord[];
   confirmedBookings: OwnerPropertyBooking[];
+  rateHistory?: OwnerRateHistoryEntry[];
+  dayTypes?: DayTypeRecord[];
+  specialDays?: SpecialDayRecord[];
   onClose: () => void;
   onSaveTransfer: (input: CreateOwnerTransferInput) => Promise<void>;
 }
@@ -41,6 +51,9 @@ export function AddOwnerTransferDrawer({
   pendingBookings,
   existingPrepaidDates,
   confirmedBookings,
+  rateHistory = [],
+  dayTypes = [],
+  specialDays = [],
   onClose,
   onSaveTransfer,
 }: AddOwnerTransferDrawerProps) {
@@ -51,6 +64,9 @@ export function AddOwnerTransferDrawer({
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [draftAmounts, setDraftAmounts] = useState<Record<string, string>>({});
+  const [appliedDefaults, setAppliedDefaults] = useState<
+    Record<string, DefaultOwnerAmountResult>
+  >({});
   const [bookingErrors, setBookingErrors] = useState<Record<string, string>>(
     {}
   );
@@ -66,6 +82,9 @@ export function AddOwnerTransferDrawer({
   const [showPrepaidForm, setShowPrepaidForm] = useState(false);
   const [prepaidDateInput, setPrepaidDateInput] = useState('');
   const [prepaidAmountInput, setPrepaidAmountInput] = useState('');
+  const [prepaidAmountDirty, setPrepaidAmountDirty] = useState(false);
+  const [prepaidAppliedDefault, setPrepaidAppliedDefault] =
+    useState<DefaultOwnerAmountResult | null>(null);
   const [prepaidNoteInput, setPrepaidNoteInput] = useState('');
   const [prepaidFormError, setPrepaidFormError] = useState<string | null>(null);
 
@@ -74,6 +93,34 @@ export function AddOwnerTransferDrawer({
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const hasExistingCredit = unallocatedCredit > 0;
+
+  const defaultByBookingId = useMemo(() => {
+    const map = new Map<string, DefaultOwnerAmountResult>();
+    if (rateHistory.length === 0) return map;
+    for (const booking of pendingBookings) {
+      if (booking.owner_amount !== null || booking.status === 'cancelled') {
+        continue;
+      }
+      const computed = computeDefaultOwnerAmount(
+        {
+          checkInDate: booking.check_in_date,
+          numDays: booking.num_days,
+          status: booking.status,
+          dayTypeId: booking.day_type_id ?? null,
+          dayTypeManual: booking.day_type_manual ?? false,
+          dayTypeName: booking.day_type?.name ?? null,
+          excludeDates: booking.prepaid_covered_dates ?? [],
+        },
+        rateHistory,
+        dayTypes,
+        specialDays
+      );
+      if (computed) {
+        map.set(booking.id, computed);
+      }
+    }
+    return map;
+  }, [pendingBookings, rateHistory, dayTypes, specialDays]);
 
   const parsedPaymentResult = useMemo(() => {
     const trimmed = amountInput.trim();
@@ -171,20 +218,38 @@ export function AddOwnerTransferDrawer({
     }
 
     setSelectedIds((prev) => [...prev, booking.id]);
-    setDraftAmounts((prev) => {
-      if (Object.prototype.hasOwnProperty.call(prev, booking.id)) {
-        return prev;
-      }
-      return {
+    const suggested =
+      booking.owner_amount === null
+        ? (defaultByBookingId.get(booking.id) ?? null)
+        : null;
+    const hadDraft = Object.prototype.hasOwnProperty.call(
+      draftAmounts,
+      booking.id
+    );
+    if (!hadDraft) {
+      setDraftAmounts((prev) => ({
         ...prev,
         [booking.id]:
-          booking.owner_amount !== null ? String(booking.owner_amount) : '',
-      };
-    });
+          booking.owner_amount !== null
+            ? String(booking.owner_amount)
+            : suggested
+              ? String(suggested.amount)
+              : '',
+      }));
+      if (suggested) {
+        setAppliedDefaults((prev) => ({ ...prev, [booking.id]: suggested }));
+      }
+    }
   }
 
   function handleAmountChange(bookingId: string, value: string) {
     setDraftAmounts((prev) => ({ ...prev, [bookingId]: value }));
+    setAppliedDefaults((prev) => {
+      if (!prev[bookingId]) return prev;
+      const next = { ...prev };
+      delete next[bookingId];
+      return next;
+    });
     setSubmitError(null);
     setBookingErrors((prev) => {
       if (!prev[bookingId]) return prev;
@@ -255,8 +320,33 @@ export function AddOwnerTransferDrawer({
     );
     setPrepaidDateInput('');
     setPrepaidAmountInput('');
+    setPrepaidAmountDirty(false);
+    setPrepaidAppliedDefault(null);
     setPrepaidNoteInput('');
     setShowPrepaidForm(false);
+  }
+
+  function handlePrepaidDateChange(nextDate: string) {
+    setPrepaidDateInput(nextDate);
+    setPrepaidFormError(null);
+    if (!prepaidAmountDirty) {
+      const computed =
+        nextDate && rateHistory.length > 0
+          ? computeDefaultPrepaidDateAmount(
+              nextDate,
+              rateHistory,
+              dayTypes,
+              specialDays
+            )
+          : null;
+      if (computed) {
+        setPrepaidAmountInput(String(computed.amount));
+        setPrepaidAppliedDefault(computed);
+      } else {
+        setPrepaidAmountInput('');
+        setPrepaidAppliedDefault(null);
+      }
+    }
   }
 
   function handleRemovePrepaidDate(stayDate: string) {
@@ -729,19 +819,6 @@ export function AddOwnerTransferDrawer({
           {/* Scrollable Body */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
             <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-3">
-              {submitError && (
-                <div
-                  role="alert"
-                  className="rounded-[16px] px-4 py-3 text-[13px] font-medium"
-                  style={{
-                    backgroundColor: 'var(--color-terracotta)',
-                    color: 'var(--color-deep-rust)',
-                  }}
-                >
-                  {submitError}
-                </div>
-              )}
-
               {/* Pre-Paid Future Dates Section */}
               <div className="ops-card space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -765,6 +842,8 @@ export function AddOwnerTransferDrawer({
                       type="button"
                       onClick={() => {
                         setPrepaidFormError(null);
+                        setPrepaidAmountDirty(false);
+                        setPrepaidAppliedDefault(null);
                         setShowPrepaidForm(true);
                       }}
                       disabled={submitting}
@@ -837,10 +916,7 @@ export function AddOwnerTransferDrawer({
                           id="prepaid-stay-date"
                           type="date"
                           value={prepaidDateInput}
-                          onChange={(e) => {
-                            setPrepaidDateInput(e.target.value);
-                            setPrepaidFormError(null);
-                          }}
+                          onChange={(e) => handlePrepaidDateChange(e.target.value)}
                           className="ops-input ops-tabular min-h-[44px]"
                           disabled={submitting}
                         />
@@ -863,6 +939,8 @@ export function AddOwnerTransferDrawer({
                           value={prepaidAmountInput}
                           onChange={(e) => {
                             setPrepaidAmountInput(e.target.value);
+                            setPrepaidAmountDirty(true);
+                            setPrepaidAppliedDefault(null);
                             setPrepaidFormError(null);
                           }}
                           placeholder="0.00"
@@ -871,6 +949,27 @@ export function AddOwnerTransferDrawer({
                         />
                       </div>
                     </div>
+
+                    {prepaidAppliedDefault && (
+                      <div
+                        className="rounded-[12px] border px-3 py-1.5 text-[12px] font-medium"
+                        style={
+                          prepaidAppliedDefault.isFallback
+                            ? {
+                                backgroundColor: 'var(--color-peach)',
+                                borderColor: '#d9a66c',
+                                color: 'var(--color-charcoal)',
+                              }
+                            : {
+                                backgroundColor: 'var(--color-sage)',
+                                borderColor: 'var(--color-moss)',
+                                color: 'var(--color-forest-ink)',
+                              }
+                        }
+                      >
+                        {prepaidAppliedDefault.label}
+                      </div>
+                    )}
 
                     <input
                       type="text"
@@ -908,6 +1007,11 @@ export function AddOwnerTransferDrawer({
                         type="button"
                         onClick={() => {
                           setShowPrepaidForm(false);
+                          setPrepaidDateInput('');
+                          setPrepaidAmountInput('');
+                          setPrepaidAmountDirty(false);
+                          setPrepaidAppliedDefault(null);
+                          setPrepaidNoteInput('');
                           setPrepaidFormError(null);
                         }}
                         disabled={submitting}
@@ -1061,6 +1165,7 @@ export function AddOwnerTransferDrawer({
                   {filteredBookings.map((booking) => {
                     const checked = selectedSet.has(booking.id);
                     const draftVal = draftAmounts[booking.id] ?? '';
+                    const appliedDefault = appliedDefaults[booking.id] ?? null;
                     const rowError = bookingErrors[booking.id];
                     const coveredAmount = booking.prepaid_covered_amount ?? 0;
                     const coveredDates = booking.prepaid_covered_dates ?? [];
@@ -1231,6 +1336,26 @@ export function AddOwnerTransferDrawer({
                                 disabled={submitting}
                               />
                             </div>
+                            {appliedDefault && (
+                              <div
+                                className="rounded-[12px] border px-3 py-1.5 text-[12px] font-medium"
+                                style={
+                                  appliedDefault.isFallback
+                                    ? {
+                                        backgroundColor: 'var(--color-peach)',
+                                        borderColor: '#d9a66c',
+                                        color: 'var(--color-charcoal)',
+                                      }
+                                    : {
+                                        backgroundColor: 'var(--color-white)',
+                                        borderColor: 'var(--color-moss)',
+                                        color: 'var(--color-forest-ink)',
+                                      }
+                                }
+                              >
+                                {appliedDefault.label}
+                              </div>
+                            )}
                             {hasPartialPrepaid && (
                               <p
                                 className="ops-tabular text-[12px] font-medium"
@@ -1278,6 +1403,19 @@ export function AddOwnerTransferDrawer({
             }}
           >
             <div className="mx-auto max-w-[430px] md:max-w-none md:px-2 space-y-2">
+              {submitError && (
+                <p
+                  role="alert"
+                  className="rounded-[12px] px-3 py-2 text-[12px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--color-terracotta)',
+                    color: 'var(--color-deep-rust)',
+                  }}
+                >
+                  {submitError}
+                </p>
+              )}
+
               {isOverAllocated ? (
                 <p
                   role="alert"

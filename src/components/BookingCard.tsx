@@ -1,5 +1,6 @@
 import { Check, Clock, MessageCircle } from 'lucide-react';
 import { formatTime12h, formatTurnoverDetail } from '../lib/availability';
+import { getConfirmationBadgeMeta } from '../lib/confirmationsLogic';
 import { formatAed, formatShortDate, toWhatsAppUrl } from '../lib/format';
 import { getDisplayGuestName } from '../lib/legacyContactParser';
 import type {
@@ -73,6 +74,7 @@ export function BookingCard({
       : dayTypeSlug === 'working_day'
         ? 'ops-pill'
         : 'ops-pill ops-pill--sky';
+  const confBadge = !isCancelled ? getConfirmationBadgeMeta(booking) : null;
 
   function handleCardActivate() {
     if (selectionMode) {
@@ -172,22 +174,27 @@ export function BookingCard({
           {isHalfDay && <span className="ops-pill ops-pill--sky">Half-Day</span>}
         </div>
 
-        {dayType && (
+        {(dayType || (confBadge && confBadge.state !== 'not_sent')) && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span
-              className={dayTypePillClass}
-              style={
-                dayTypeSlug === 'working_day'
-                  ? {
-                      backgroundColor: 'var(--color-bone)',
-                      color: 'var(--color-graphite)',
-                      border: '1px solid var(--color-moss)',
-                    }
-                  : undefined
-              }
-            >
-              {dayType.name}
-            </span>
+            {dayType && (
+              <span
+                className={dayTypePillClass}
+                style={
+                  dayTypeSlug === 'working_day'
+                    ? {
+                        backgroundColor: 'var(--color-bone)',
+                        color: 'var(--color-graphite)',
+                        border: '1px solid var(--color-moss)',
+                      }
+                    : undefined
+                }
+              >
+                {dayType.name}
+              </span>
+            )}
+            {confBadge && confBadge.state !== 'not_sent' && (
+              <span className={confBadge.pillClass}>{confBadge.shortLabel}</span>
+            )}
           </div>
         )}
       </div>

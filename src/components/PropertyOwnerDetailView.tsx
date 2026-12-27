@@ -12,7 +12,9 @@ import {
   formatDaysLabel,
   type OwnerPendingDateFilterState,
 } from '../lib/ownerCalendar';
+import { buildPropertyRateHistoryFromSummary } from '../lib/ownerDefaultAmount';
 import { roundCurrency } from '../lib/ownerPaymentAllocation';
+import type { DayTypeRecord, SpecialDayRecord } from '../types/bookings';
 import type {
   CreateOwnerTransferInput,
   OwnerPropertyBooking,
@@ -26,6 +28,8 @@ type DetailTab = 'pending' | 'done' | 'calendar';
 
 interface PropertyOwnerDetailViewProps {
   summary: PropertyOwnerSummary;
+  dayTypes?: DayTypeRecord[];
+  specialDays?: SpecialDayRecord[];
   loadingBookingId: string | null;
   embedded?: boolean;
   onBack: () => void;
@@ -36,6 +40,8 @@ interface PropertyOwnerDetailViewProps {
 
 export function PropertyOwnerDetailView({
   summary,
+  dayTypes = [],
+  specialDays = [],
   loadingBookingId,
   embedded = false,
   onBack,
@@ -83,6 +89,16 @@ export function PropertyOwnerDetailView({
     }
     return map;
   }, [summary.allBookings]);
+
+  const rateHistory = useMemo(
+    () =>
+      buildPropertyRateHistoryFromSummary(
+        summary.allBookings,
+        summary.transfers,
+        summary.prepaidDates
+      ),
+    [summary.allBookings, summary.transfers, summary.prepaidDates]
+  );
 
   const hasCredit = summary.unallocatedCredit > 0;
 
@@ -879,6 +895,9 @@ export function PropertyOwnerDetailView({
           confirmedBookings={summary.allBookings.filter(
             (b) => b.status === 'confirmed'
           )}
+          rateHistory={rateHistory}
+          dayTypes={dayTypes}
+          specialDays={specialDays}
           onClose={() => setShowAddPaymentDrawer(false)}
           onSaveTransfer={onCreateTransfer}
         />

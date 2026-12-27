@@ -79,6 +79,108 @@ export interface BulkUpdateBookingsResult {
   special_days_saved: number;
 }
 
+export type ConfirmationStatus = 'sent' | 'received' | 'id_reupload_requested';
+export type ConfirmationTokenPurpose = 'full_confirmation' | 'id_reupload';
+export type IdDocumentType = 'emirates_id' | 'passport';
+export type IdDeletionReason =
+  | 'auto_post_stay'
+  | 'auto_cancelled'
+  | 'manual_staff'
+  | 'rejected_reupload';
+export type ConfirmationFilterStatus =
+  | 'all'
+  | 'not_sent'
+  | 'awaiting_guest'
+  | 'received'
+  | 'needs_attention';
+
+export interface BookingTermsClause {
+  number: number;
+  text: string;
+}
+
+export interface BookingTermsTemplate {
+  id: string;
+  version: number;
+  title: string;
+  clauses: BookingTermsClause[];
+  is_active: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BookingConfirmationSnapshot {
+  booking_code: string;
+  property_id: string | null;
+  property_name: string;
+  check_in_date: string;
+  check_in_time: string;
+  check_out_date: string;
+  check_out_time: string;
+  num_days: number;
+  num_persons: number;
+  customer_amount: number;
+  advance_paid: number;
+  pending_balance: number;
+  final_amount_medium: string;
+  security_deposit: number;
+  guest_name: string;
+  guest_phone: string;
+}
+
+export interface BookingConfirmationTermsSnapshot {
+  title: string;
+  clauses: BookingTermsClause[];
+}
+
+export interface BookingConfirmationRecord {
+  id: string;
+  booking_id: string;
+  status: ConfirmationStatus;
+  token_purpose: ConfirmationTokenPurpose;
+  token_expires_at: string | null;
+  token_sent_at: string;
+  token_sent_by: string | null;
+  reupload_reason: string | null;
+  signed_at: string | null;
+  signer_full_name: string | null;
+  guest_nationality: string | null;
+  adults_count: number | null;
+  children_count: number | null;
+  guest_requests: string | null;
+  signature_path: string | null;
+  terms_version: number | null;
+  terms_snapshot: BookingConfirmationTermsSnapshot | null;
+  booking_snapshot: BookingConfirmationSnapshot | null;
+  id_document_type: IdDocumentType | null;
+  id_front_path: string | null;
+  id_back_path: string | null;
+  id_uploaded_by: 'guest' | 'staff' | null;
+  id_uploaded_by_user_id: string | null;
+  id_uploaded_at: string | null;
+  id_check_warning: boolean;
+  id_check_note: string | null;
+  id_deleted_at: string | null;
+  id_deletion_reason: IdDeletionReason | null;
+  confirmation_message_sent_at: string | null;
+  confirmation_message_sent_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OpsNotificationRecord {
+  id: string;
+  recipient_id: string;
+  booking_id: string | null;
+  type: 'guest_form_submitted' | 'guest_id_reuploaded';
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
 export interface BookingFiltersState {
   selectedYear: number | 'all';
   datePreset: DateRangePreset | null;
@@ -89,6 +191,7 @@ export interface BookingFiltersState {
   bookingStatuses: BookingStatus[];
   paymentMediums: string[];
   dayTypeIds: string[];
+  confirmationStatus: ConfirmationFilterStatus;
   sortBy: BookingSortBy;
 }
 
@@ -141,6 +244,7 @@ export interface BookingListItem {
   final_amount_medium: string;
   extra_expense: number;
   extra_expense_description: string | null;
+  security_deposit: number;
   status: BookingStatus;
   day_type_id: string;
   day_type_manual: boolean;
@@ -153,6 +257,7 @@ export interface BookingListItem {
   payments: PaymentRecord[];
   total_paid: number;
   pending_balance: number;
+  confirmation: BookingConfirmationRecord | null;
 }
 
 export interface PropertyBookingSlot {
@@ -230,6 +335,7 @@ export interface SaveBookingInput {
   finalAmountMedium: string;
   extraExpense: number;
   extraExpenseDescription: string;
+  securityDeposit?: number;
   status: BookingStatus;
   dayTypeManual?: boolean;
   dayTypeId?: string | null;

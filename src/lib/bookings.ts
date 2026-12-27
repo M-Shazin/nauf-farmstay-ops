@@ -10,6 +10,7 @@ import {
 } from './availability';
 import type {
   AddPaymentInput,
+  BookingConfirmationRecord,
   BookingDeleteStatus,
   BookingListItem,
   BookingStatus,
@@ -56,6 +57,7 @@ interface RawBookingRow {
   final_amount_medium: string;
   extra_expense: number | string | null;
   extra_expense_description: string | null;
+  security_deposit: number | string | null;
   status: BookingStatus;
   day_type_id: string | null;
   day_type_manual: boolean | null;
@@ -66,6 +68,7 @@ interface RawBookingRow {
   customer: CustomerRecord | CustomerRecord[] | null;
   property: PropertyOption | PropertyOption[] | null;
   payments: RawPaymentRow[] | null;
+  confirmation: BookingConfirmationRecord | BookingConfirmationRecord[] | null;
 }
 
 interface RawPropertySlotRow {
@@ -184,6 +187,10 @@ function mapBookingRow(row: RawBookingRow): BookingListItem {
     final_amount_medium: row.final_amount_medium,
     extra_expense: Number(row.extra_expense) || 0,
     extra_expense_description: row.extra_expense_description ?? null,
+    security_deposit:
+      row.security_deposit === null || row.security_deposit === undefined
+        ? 500
+        : Number(row.security_deposit),
     status: row.status,
     day_type_id: row.day_type_id ?? '',
     day_type_manual: Boolean(row.day_type_manual),
@@ -196,6 +203,7 @@ function mapBookingRow(row: RawBookingRow): BookingListItem {
     payments,
     total_paid: totalPaid,
     pending_balance: pendingBalance,
+    confirmation: unwrapSingle(row.confirmation),
   };
 }
 
@@ -214,6 +222,7 @@ const BOOKING_SELECT = `
   final_amount_medium,
   extra_expense,
   extra_expense_description,
+  security_deposit,
   status,
   day_type_id,
   day_type_manual,
@@ -258,6 +267,40 @@ const BOOKING_SELECT = `
     recorded_by_profile:profiles!payments_recorded_by_fkey (
       full_name
     )
+  ),
+  confirmation:booking_confirmations (
+    id,
+    booking_id,
+    status,
+    token_purpose,
+    token_expires_at,
+    token_sent_at,
+    token_sent_by,
+    reupload_reason,
+    signed_at,
+    signer_full_name,
+    guest_nationality,
+    adults_count,
+    children_count,
+    guest_requests,
+    signature_path,
+    terms_version,
+    terms_snapshot,
+    booking_snapshot,
+    id_document_type,
+    id_front_path,
+    id_back_path,
+    id_uploaded_by,
+    id_uploaded_by_user_id,
+    id_uploaded_at,
+    id_check_warning,
+    id_check_note,
+    id_deleted_at,
+    id_deletion_reason,
+    confirmation_message_sent_at,
+    confirmation_message_sent_by,
+    created_at,
+    updated_at
   )
 `;
 
@@ -490,6 +533,10 @@ export async function saveBooking(
     final_amount_medium: input.finalAmountMedium,
     extra_expense: input.extraExpense,
     extra_expense_description: input.extraExpenseDescription.trim() || null,
+    security_deposit:
+      input.securityDeposit !== undefined && Number.isFinite(input.securityDeposit)
+        ? Math.max(0, input.securityDeposit)
+        : 500,
     status: input.status,
   };
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
   Building2,
   CalendarCheck2,
   CalendarRange,
@@ -16,6 +17,8 @@ interface SideNavProps {
   profile: UserProfile;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  unreadCount?: number;
+  onOpenNotifications?: () => void;
 }
 
 interface NavItem {
@@ -45,7 +48,13 @@ function getInitials(name: string | null | undefined): string {
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
-export function SideNav({ profile, activeTab, onSelectTab }: SideNavProps) {
+export function SideNav({
+  profile,
+  activeTab,
+  onSelectTab,
+  unreadCount = 0,
+  onOpenNotifications,
+}: SideNavProps) {
   const isDesktop = useIsDesktop();
   const [desktopPreference, setDesktopPreference] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -226,6 +235,44 @@ export function SideNav({ profile, activeTab, onSelectTab }: SideNavProps) {
 
         {/* Navigation Links */}
         <nav className="flex flex-col gap-1 px-1" aria-label="Workspace sections">
+          {onOpenNotifications && (
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              title={collapsed ? `Notifications (${unreadCount})` : undefined}
+              className={`ops-pressable relative mb-1 flex w-full items-center rounded-full border text-left cursor-pointer transition-colors duration-150 ${
+                collapsed ? 'h-11 justify-center px-0' : 'h-11 justify-between gap-2 px-3.5'
+              }`}
+              style={{
+                borderRadius: 'var(--radius-pill)',
+                backgroundColor: unreadCount > 0 ? 'var(--color-sage)' : 'var(--color-white)',
+                borderColor: unreadCount > 0 ? 'var(--color-forest-ink)' : 'var(--color-moss)',
+                color: 'var(--color-forest-ink)',
+              }}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Bell size={18} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+                {!collapsed && (
+                  <span className="truncate text-[14px] font-semibold">Alerts</span>
+                )}
+              </span>
+              {unreadCount > 0 && (
+                <span
+                  className={
+                    collapsed
+                      ? 'ops-tabular absolute top-1.5 right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold'
+                      : 'ops-tabular flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold'
+                  }
+                  style={{
+                    backgroundColor: 'var(--color-forest-ink)',
+                    color: 'var(--color-vivid-lime)',
+                  }}
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
           {CORE_NAV_ITEMS.map(renderNavItem)}
 
           {isCeo && (

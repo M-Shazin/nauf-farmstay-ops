@@ -25,7 +25,14 @@ import {
   fetchSpecialDays,
   resolvePreviewDayType,
 } from '../lib/dayTypes';
-import { upsertOwnerAmount } from '../lib/ownerAmounts';
+import {
+  fetchPropertyOwnerPaymentHistory,
+  upsertOwnerAmount,
+} from '../lib/ownerAmounts';
+import {
+  computeDefaultOwnerAmount,
+  type OwnerRateHistoryEntry,
+} from '../lib/ownerDefaultAmount';
 import { supabase } from '../lib/supabase';
 import {
   calculateCheckOutDate,
@@ -60,6 +67,7 @@ import { useToast } from '../lib/toast';
 import type { GoogleContactResult } from '../types/googleContacts';
 import type {
   AddPaymentInput,
+  BookingConfirmationRecord,
   BookingDeleteStatus,
   BookingListItem,
   BookingStatus,
@@ -74,6 +82,7 @@ import type {
 } from '../types/bookings';
 import { AddPaymentDrawer } from './AddPaymentDrawer';
 import { AvailabilityCalendarSheet } from './AvailabilityCalendarSheet';
+import { BookingEntryFormCard } from './BookingEntryFormCard';
 import { ManageDayTypesSheet } from './ManageDayTypesSheet';
 import { PropertySelect } from './PropertySelect';
 
@@ -174,9 +183,13 @@ export function BookingFormSheet({
   // CEO-only Owner Amount state (never queried or rendered for staff)
   const [ownerAmountInput, setOwnerAmountInput] = useState('');
   const [savedOwnerAmount, setSavedOwnerAmount] = useState<number | null>(null);
+  const [ownerAmountDirty, setOwnerAmountDirty] = useState(false);
   const [loadingOwnerAmount, setLoadingOwnerAmount] = useState(false);
   const [savingOwnerAmount, setSavingOwnerAmount] = useState(false);
   const [ownerAmountError, setOwnerAmountError] = useState<string | null>(null);
+  const [propertyOwnerHistory, setPropertyOwnerHistory] = useState<
+    OwnerRateHistoryEntry[]
+  >([]);
 
   // Live property availability state
   const [propertyBookings, setPropertyBookings] = useState<
@@ -252,6 +265,11 @@ export function BookingFormSheet({
   );
   const [extraExpenseDescription, setExtraExpenseDescription] = useState(
     initialBooking?.extra_expense_description ?? ''
+  );
+  const [securityDeposit, setSecurityDeposit] = useState(
+    initialBooking !== null
+      ? String(initialBooking.security_deposit ?? 500)
+      : '500'
   );
 
   // Form feedback & drawers
@@ -351,6 +369,7 @@ export function BookingFormSheet({
     if (!isCeo || !booking?.id) {
       setOwnerAmountInput('');
       setSavedOwnerAmount(null);
+      setOwnerAmountDirty(false);
       setOwnerAmountError(null);
       setLoadingOwnerAmount(false);
       return;
@@ -359,6 +378,7 @@ export function BookingFormSheet({
     const activeBookingId = booking.id;
     let cancelled = false;
     setLoadingOwnerAmount(true);
+    setOwnerAmountDirty(false);
     setOwnerAmountError(null);
 
     async function loadOwnerAmount() {
@@ -402,10 +422,94 @@ export function BookingFormSheet({
     };
   }, [isCeo, booking?.id]);
 
+  // CEO-only query for the selected property's paid owner payout history (used to suggest defaults)
+  useEffect(() => {
+    if (!isCeo || !propertyId) {
+      setPropertyOwnerHistory([]);
+      return;
+    }
+
+    let cancelled = false;
+    fetchPropertyOwnerPaymentHistory(propertyId)
+      .then((entries) => {
+        if (!cancelled) {
+          setPropertyOwnerHistory(entries);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPropertyOwnerHistory([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCeo, propertyId]);
+
   const previewAutoDayType = useMemo(
     () => resolvePreviewDayType(checkInDate, dayTypes, specialDays),
     [checkInDate, dayTypes, specialDays]
   );
+
+  const ownerAmountDefault = useMemo(() => {
+    if (
+      !isCeo ||
+      loadingOwnerAmount ||
+      savedOwnerAmount !== null ||
+      status === 'cancelled' ||
+      !propertyId ||
+      !checkInDate ||
+      propertyOwnerHistory.length === 0
+    ) {
+      return null;
+    }
+
+    const activeDayTypeId = dayTypeManual
+      ? manualDayTypeId || null
+      : (previewAutoDayType?.id ?? null);
+    const activeDayTypeName = dayTypeManual
+      ? (dayTypes.find((dt) => dt.id === manualDayTypeId)?.name ?? null)
+      : (previewAutoDayType?.name ?? null);
+
+    return computeDefaultOwnerAmount(
+      {
+        checkInDate,
+        numDays: effectiveNumDays,
+        status,
+        dayTypeId: activeDayTypeId,
+        dayTypeManual,
+        dayTypeName: activeDayTypeName,
+      },
+      propertyOwnerHistory,
+      dayTypes,
+      specialDays
+    );
+  }, [
+    isCeo,
+    loadingOwnerAmount,
+    savedOwnerAmount,
+    status,
+    propertyId,
+    checkInDate,
+    effectiveNumDays,
+    dayTypeManual,
+    manualDayTypeId,
+    previewAutoDayType,
+    propertyOwnerHistory,
+    dayTypes,
+    specialDays,
+  ]);
+
+  // Pre-fill owner amount with computed default when unset and unedited by the CEO
+  useEffect(() => {
+    if (!isCeo || loadingOwnerAmount || savedOwnerAmount !== null || ownerAmountDirty) {
+      return;
+    }
+    setOwnerAmountInput(
+      ownerAmountDefault !== null ? String(ownerAmountDefault.amount) : ''
+    );
+  }, [isCeo, loadingOwnerAmount, savedOwnerAmount, ownerAmountDirty, ownerAmountDefault]);
 
   const matchingSpecialDay = useMemo(
     () => specialDays.find((sd) => sd.date === checkInDate) ?? null,
@@ -784,6 +888,14 @@ export function BookingFormSheet({
       return null;
     }
 
+    const trimmedDeposit = securityDeposit.trim();
+    const parsedSecurityDeposit =
+      trimmedDeposit === '' ? 500 : Number(trimmedDeposit);
+    if (!Number.isFinite(parsedSecurityDeposit) || parsedSecurityDeposit < 0) {
+      setError('Enter a valid Security Deposit in AED (0 or greater).');
+      return null;
+    }
+
     if (!guestName.trim()) {
       setError('Guest Name is required.');
       return null;
@@ -797,7 +909,7 @@ export function BookingFormSheet({
 
     const trimmedOwnerAmount = ownerAmountInput.trim();
     let parsedOwnerAmount: number | null = null;
-    if (isCeo && trimmedOwnerAmount !== '') {
+    if (isCeo && ownerAmountDirty && trimmedOwnerAmount !== '') {
       const candidate = Number(trimmedOwnerAmount);
       if (!Number.isFinite(candidate) || candidate < 0) {
         setError('Enter a valid Owner Amount in AED (0 or greater).');
@@ -835,17 +947,19 @@ export function BookingFormSheet({
         finalAmountMedium,
         extraExpense: parsedExtraExpense,
         extraExpenseDescription: extraExpenseDescription.trim(),
+        securityDeposit: parsedSecurityDeposit,
         status,
         dayTypeManual,
         dayTypeId: dayTypeManual ? manualDayTypeId : null,
         createdBy: currentUserId,
       });
 
-      if (isCeo && parsedOwnerAmount !== null) {
+      if (isCeo && ownerAmountDirty && parsedOwnerAmount !== null) {
         try {
           const payout = await upsertOwnerAmount(saved.id, parsedOwnerAmount);
           setSavedOwnerAmount(payout.owner_amount);
           setOwnerAmountInput(String(payout.owner_amount));
+          setOwnerAmountDirty(false);
           setOwnerAmountError(null);
         } catch (ownerErr) {
           setOwnerAmountError(
@@ -883,7 +997,7 @@ export function BookingFormSheet({
       setSaveNotice(
         booking
           ? `Booking #${saved.booking_code} updated.`
-          : `Booking #${saved.booking_code} created. You can log a payment now.`
+          : `Booking #${saved.booking_code} created. Send the Entry Form & Emirates ID link on WhatsApp below.`
       );
 
       // Background Google Contacts sync (create / edit / cancel all land here).
@@ -1057,6 +1171,7 @@ export function BookingFormSheet({
       const payout = await upsertOwnerAmount(booking.id, parsed);
       setSavedOwnerAmount(payout.owner_amount);
       setOwnerAmountInput(String(payout.owner_amount));
+      setOwnerAmountDirty(false);
       toast.success('Owner amount saved');
     } catch (err) {
       setOwnerAmountError(
@@ -2372,7 +2487,50 @@ export function BookingFormSheet({
                   />
                 </div>
               </div>
+
+              {/* 11. Refundable Security Deposit */}
+              <div
+                className="space-y-1.5 pt-4"
+                style={{ borderTop: '1px solid var(--color-moss)' }}
+              >
+                <label
+                  htmlFor="security-deposit"
+                  className="block text-[12px] font-semibold"
+                  style={{ color: 'var(--color-graphite)' }}
+                >
+                  Refundable Security Deposit (AED)
+                </label>
+                <input
+                  id="security-deposit"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="50"
+                  value={securityDeposit}
+                  onChange={(e) => setSecurityDeposit(e.target.value)}
+                  placeholder="500"
+                  className="ops-input ops-tabular"
+                />
+                <p
+                  className="text-[11.5px]"
+                  style={{ color: 'var(--color-graphite)', opacity: 0.85 }}
+                >
+                  Default AED 500 (e.g. AED 1,000 for larger properties). Collected at check-in, refunded on check-out.
+                </p>
+              </div>
             </div>
+
+            {/* Entry Form & Emirates ID Verification Card (saved bookings) */}
+            {booking && (
+              <BookingEntryFormCard
+                booking={booking}
+                onConfirmationUpdated={(updated: BookingConfirmationRecord) => {
+                  const next = { ...booking, confirmation: updated };
+                  setBooking(next);
+                  onBookingSaved(next);
+                }}
+              />
+            )}
 
             {/* CEO-Only Owner Amount & Live Profit Card (NEVER rendered or queried for staff) */}
             {isCeo && (() => {
@@ -2393,6 +2551,11 @@ export function BookingFormSheet({
                   : null;
               const ownerAmountChanged =
                 parsedOwner !== null && parsedOwner !== savedOwnerAmount;
+              const isShowingOwnerDefault =
+                savedOwnerAmount === null &&
+                !ownerAmountDirty &&
+                ownerAmountDefault !== null &&
+                trimmedOwner === String(ownerAmountDefault.amount);
 
               return (
                 <div
@@ -2449,6 +2612,7 @@ export function BookingFormSheet({
                         value={ownerAmountInput}
                         onChange={(e) => {
                           setOwnerAmountInput(e.target.value);
+                          setOwnerAmountDirty(true);
                           setOwnerAmountError(null);
                         }}
                         placeholder={
@@ -2482,6 +2646,47 @@ export function BookingFormSheet({
                         </button>
                       )}
                     </div>
+                    {isShowingOwnerDefault && ownerAmountDefault && (
+                      <div
+                        className="mt-2 rounded-[12px] border px-3 py-2 text-[12px] font-medium space-y-0.5"
+                        style={
+                          ownerAmountDefault.isFallback
+                            ? {
+                                backgroundColor: 'var(--color-peach)',
+                                borderColor: '#d9a66c',
+                                color: 'var(--color-charcoal)',
+                              }
+                            : {
+                                backgroundColor: 'rgba(241, 239, 223, 0.1)',
+                                borderColor: 'rgba(195, 205, 167, 0.3)',
+                                color: 'var(--color-bone)',
+                              }
+                        }
+                      >
+                        <p
+                          className="font-semibold"
+                          style={
+                            ownerAmountDefault.isFallback
+                              ? { color: 'var(--color-charcoal)' }
+                              : { color: 'var(--color-vivid-lime)' }
+                          }
+                        >
+                          {ownerAmountDefault.label}
+                        </p>
+                        <p
+                          className="text-[11px]"
+                          style={
+                            ownerAmountDefault.isFallback
+                              ? { color: 'var(--color-charcoal)', opacity: 0.85 }
+                              : { color: 'var(--color-bone)', opacity: 0.82 }
+                          }
+                        >
+                          {booking?.id
+                            ? 'Not saved yet — tap Save Owner or edit to confirm.'
+                            : 'Not saved yet — edit to save with this booking, or confirm after creating.'}
+                        </p>
+                      </div>
+                    )}
                     {isCancelledStatus && (
                       <p
                         className="mt-1.5 text-[11px]"

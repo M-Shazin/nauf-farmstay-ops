@@ -80,9 +80,13 @@ export function normalizePhoneE164(raw: string): string {
   return `+${digits}`;
 }
 
-export function toWhatsAppUrl(phone: string): string {
+export function toWhatsAppUrl(phone: string, text?: string): string {
   const digitsOnly = phone.replace(/\D/g, '');
-  return `https://wa.me/${digitsOnly}`;
+  const base = `https://wa.me/${digitsOnly}`;
+  if (text && text.trim()) {
+    return `${base}?text=${encodeURIComponent(text)}`;
+  }
+  return base;
 }
 
 export function getTodayIsoDate(): string {

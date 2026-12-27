@@ -6,6 +6,7 @@ import { FINAL_AMOUNT_MEDIUMS } from '../lib/constants';
 import {
   BOOKING_SORT_OPTIONS,
   BOOKING_STATUS_OPTIONS,
+  CONFIRMATION_STATUS_FILTER_OPTIONS,
   DATE_PRESET_OPTIONS,
   DEFAULT_BOOKING_FILTERS,
   countActiveSheetFilters,
@@ -679,6 +680,47 @@ export function BookingFilterSheet({
               </div>
             </div>
           )}
+
+          {/* 5c. Entry Form & Emirates ID Status */}
+          <div className="ops-card space-y-2.5">
+            <span
+              className="block text-[13px] font-semibold"
+              style={{ color: 'var(--color-charcoal)' }}
+            >
+              Entry Form &amp; ID
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {CONFIRMATION_STATUS_FILTER_OPTIONS.map((opt) => {
+                const active = draft.confirmationStatus === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        confirmationStatus: opt.id,
+                      }))
+                    }
+                    className="rounded-full border px-3.5 py-2 text-[12px] font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: active
+                        ? 'var(--color-forest-ink)'
+                        : 'var(--color-bone)',
+                      borderColor: active
+                        ? 'var(--color-forest-ink)'
+                        : 'var(--color-moss)',
+                      color: active
+                        ? 'var(--color-bone)'
+                        : 'var(--color-charcoal)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* 6. Sort By */}
           <div className="ops-card space-y-2">

@@ -1,10 +1,15 @@
 import { fetchAllRows, supabase } from './supabase';
+import type { OwnerRateHistoryEntry } from './ownerDefaultAmount';
 import {
   computeBookingPrepaidCoverage,
   computePropertyUnallocatedCredit,
   roundCurrency,
 } from './ownerPaymentAllocation';
-import type { BookingStatus, PropertyOption } from '../types/bookings';
+import type {
+  BookingStatus,
+  DayTypeSummary,
+  PropertyOption,
+} from '../types/bookings';
 import type {
   CreateOwnerTransferInput,
   MatchedPrepaidUpdate,
@@ -32,6 +37,9 @@ interface RawBookingRow {
   customer_amount: number | string | null;
   status: BookingStatus;
   created_at: string;
+  day_type_id?: string | null;
+  day_type_manual?: boolean | null;
+  day_type?: DayTypeSummary | DayTypeSummary[] | null;
   customer:
     | { guest_name: string; company_name: string | null }
     | Array<{ guest_name: string; company_name: string | null }>
@@ -174,6 +182,14 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
         customer_amount,
         status,
         created_at,
+        day_type_id,
+        day_type_manual,
+        day_type:day_types!bookings_day_type_id_fkey (
+          id,
+          slug,
+          name,
+          is_system
+        ),
         customer:customers (
           guest_name,
           company_name
@@ -302,6 +318,9 @@ export async function fetchOwnerAmountsDataset(): Promise<OwnerAmountsDataset> {
       ),
       status: row.status,
       created_at: row.created_at,
+      day_type_id: row.day_type_id ?? null,
+      day_type_manual: Boolean(row.day_type_manual),
+      day_type: unwrapSingle(row.day_type),
     };
   });
 
@@ -447,6 +466,9 @@ export function buildOwnerAmountsViewModel(dataset: OwnerAmountsDataset): {
       total_paid: booking.total_paid,
       prepaid_covered_amount: coverage.coveredAmount,
       prepaid_covered_dates: coverage.coveredDates,
+      day_type_id: booking.day_type_id ?? null,
+      day_type_manual: booking.day_type_manual ?? false,
+      day_type: booking.day_type ?? null,
     };
 
     const propertyItem: OwnerPropertyBooking = {
@@ -758,4 +780,164 @@ export async function releaseOwnerPrepaidDate(
     stay_date: row.stay_date,
     allocated_amount: Number(row.allocated_amount) || 0,
   };
+}
+
+interface RawPropertyTransferHistoryRow {
+  id: string;
+  created_at: string;
+  owner_transfer_bookings: Array<{
+    booking_id: string;
+    allocated_amount: number | string | null;
+    booking:
+      | {
+          id: string;
+          check_in_date: string;
+          num_days: number | string;
+          status: BookingStatus;
+          day_type_id: string | null;
+          day_type_manual: boolean | null;
+          day_type: DayTypeSummary | DayTypeSummary[] | null;
+          owner_payouts:
+            | { owner_amount: number | string }
+            | Array<{ owner_amount: number | string }>
+            | null;
+        }
+      | Array<{
+          id: string;
+          check_in_date: string;
+          num_days: number | string;
+          status: BookingStatus;
+          day_type_id: string | null;
+          day_type_manual: boolean | null;
+          day_type: DayTypeSummary | DayTypeSummary[] | null;
+          owner_payouts:
+            | { owner_amount: number | string }
+            | Array<{ owner_amount: number | string }>
+            | null;
+        }>
+      | null;
+  }> | null;
+}
+
+interface RawPropertyPrepaidHistoryRow {
+  id: string;
+  transfer_id: string;
+  stay_date: string;
+  allocated_amount: number | string;
+  created_at: string;
+}
+
+/**
+ * CEO-only: fetches paid owner transfer bookings and pre-paid dates for a single property
+ * to compute default owner payout amounts in BookingFormSheet.
+ */
+export async function fetchPropertyOwnerPaymentHistory(
+  propertyId: string
+): Promise<OwnerRateHistoryEntry[]> {
+  if (!propertyId) return [];
+
+  const [rawTransfers, rawPrepaid] = await Promise.all([
+    fetchAllRows<RawPropertyTransferHistoryRow>(
+      (from, to) =>
+        supabase
+          .from('owner_transfers')
+          .select(
+            `
+        id,
+        created_at,
+        owner_transfer_bookings (
+          booking_id,
+          allocated_amount,
+          booking:bookings (
+            id,
+            check_in_date,
+            num_days,
+            status,
+            day_type_id,
+            day_type_manual,
+            day_type:day_types!bookings_day_type_id_fkey (
+              id,
+              slug,
+              name,
+              is_system
+            ),
+            owner_payouts (
+              owner_amount
+            )
+          )
+        )
+      `
+          )
+          .eq('property_id', propertyId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawPropertyTransferHistoryRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load property owner payment history.'
+    ),
+    fetchAllRows<RawPropertyPrepaidHistoryRow>(
+      (from, to) =>
+        supabase
+          .from('owner_prepaid_dates')
+          .select('id, transfer_id, stay_date, allocated_amount, created_at')
+          .eq('property_id', propertyId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{
+          data: RawPropertyPrepaidHistoryRow[] | null;
+          error: { message?: string } | null;
+        }>,
+      'Failed to load property pre-paid date history.'
+    ),
+  ]);
+
+  const transferCreatedAtById = new Map<string, string>();
+  const entries: OwnerRateHistoryEntry[] = [];
+
+  for (const transfer of rawTransfers) {
+    transferCreatedAtById.set(transfer.id, transfer.created_at);
+
+    for (const link of transfer.owner_transfer_bookings ?? []) {
+      const booking = unwrapSingle(link.booking);
+      if (!booking || booking.status === 'cancelled') continue;
+
+      const payout = unwrapSingle(booking.owner_payouts);
+      const payoutAmount =
+        payout && payout.owner_amount !== null && payout.owner_amount !== undefined
+          ? Number(payout.owner_amount)
+          : Number(link.allocated_amount) || 0;
+
+      if (!Number.isFinite(payoutAmount) || payoutAmount <= 0) continue;
+
+      const dayType = unwrapSingle(booking.day_type);
+      entries.push({
+        kind: 'booking',
+        paidAt: transfer.created_at,
+        stayDate: booking.check_in_date,
+        numDays: Number(booking.num_days) || 1,
+        ownerAmount: payoutAmount,
+        status: booking.status,
+        dayTypeId: booking.day_type_id ?? null,
+        dayTypeManual: Boolean(booking.day_type_manual),
+        dayTypeName: dayType?.name ?? null,
+      });
+    }
+  }
+
+  for (const prepaid of rawPrepaid) {
+    const amount = Number(prepaid.allocated_amount) || 0;
+    if (amount <= 0) continue;
+
+    entries.push({
+      kind: 'prepaid_date',
+      paidAt: transferCreatedAtById.get(prepaid.transfer_id) ?? prepaid.created_at,
+      stayDate: prepaid.stay_date,
+      numDays: 1,
+      ownerAmount: amount,
+    });
+  }
+
+  return entries;
 }

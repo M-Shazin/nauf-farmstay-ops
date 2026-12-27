@@ -1,4 +1,8 @@
-import type { BookingStatus, PropertyOption } from './bookings';
+import type {
+  BookingStatus,
+  DayTypeSummary,
+  PropertyOption,
+} from './bookings';
 
 export interface OwnerRecord {
   id: string;
@@ -78,6 +82,9 @@ export interface OwnerPendingBooking {
   total_paid?: number;
   prepaid_covered_amount?: number;
   prepaid_covered_dates?: string[];
+  day_type_id?: string | null;
+  day_type_manual?: boolean;
+  day_type?: DayTypeSummary | null;
 }
 
 export interface OwnerPropertyBooking extends OwnerPendingBooking {
@@ -118,6 +125,9 @@ export interface OwnerAmountsDataset {
     created_at: string;
     customer_amount: number;
     total_paid?: number;
+    day_type_id?: string | null;
+    day_type_manual?: boolean;
+    day_type?: DayTypeSummary | null;
   }>;
   payouts: OwnerPayoutRecord[];
   transfers: OwnerTransferRecord[];

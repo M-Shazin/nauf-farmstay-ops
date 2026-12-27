@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { useIsDesktop } from '../lib/mediaQuery';
 import { fetchBookingById } from '../lib/bookings';
+import { fetchDayTypes, fetchSpecialDays } from '../lib/dayTypes';
 import { formatAed } from '../lib/format';
 import {
   assignPropertyOwner,
@@ -23,7 +24,11 @@ import {
 import { matchesOwnerPropertySearch } from '../lib/ownerPropertySearch';
 import { useToast } from '../lib/toast';
 import type { UserRole } from '../types/auth';
-import type { BookingListItem } from '../types/bookings';
+import type {
+  BookingListItem,
+  DayTypeRecord,
+  SpecialDayRecord,
+} from '../types/bookings';
 import type {
   CreateOwnerTransferInput,
   OwnerAmountsDataset,
@@ -52,6 +57,8 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
   const toast = useToast();
   const isDesktop = useIsDesktop();
   const [dataset, setDataset] = useState<OwnerAmountsDataset>(EMPTY_DATASET);
+  const [dayTypes, setDayTypes] = useState<DayTypeRecord[]>([]);
+  const [specialDays, setSpecialDays] = useState<SpecialDayRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,8 +80,14 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
       }
       setError(null);
       try {
-        const next = await fetchOwnerAmountsDataset();
+        const [next, nextDayTypes, nextSpecialDays] = await Promise.all([
+          fetchOwnerAmountsDataset(),
+          fetchDayTypes().catch(() => [] as DayTypeRecord[]),
+          fetchSpecialDays().catch(() => [] as SpecialDayRecord[]),
+        ]);
         setDataset(next);
+        setDayTypes(nextDayTypes);
+        setSpecialDays(nextSpecialDays);
       } catch (err) {
         const message =
           err instanceof Error
@@ -281,6 +294,8 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
         <PropertyOwnerDetailView
           key={selectedPropertySummary.property.id}
           summary={selectedPropertySummary}
+          dayTypes={dayTypes}
+          specialDays={specialDays}
           loadingBookingId={loadingBookingId}
           onBack={() => setSelectedPropertyId(null)}
           onOpenBooking={handleOpenBooking}
@@ -552,6 +567,8 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
               <PropertyOwnerDetailView
                 key={selectedPropertySummary.property.id}
                 summary={selectedPropertySummary}
+                dayTypes={dayTypes}
+                specialDays={specialDays}
                 loadingBookingId={loadingBookingId}
                 embedded
                 onBack={() => setSelectedPropertyId(null)}
@@ -600,6 +617,8 @@ export function OwnerAmountsPage({ role }: OwnerAmountsPageProps) {
           initialBooking={editingBooking}
           properties={dataset.properties}
           currentUserId={user.id}
+          dayTypes={dayTypes}
+          specialDays={specialDays}
           onClose={() => {
             setEditingBooking(null);
             void loadData(true);

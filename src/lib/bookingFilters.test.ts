@@ -96,6 +96,13 @@ test('hasActiveBookingFilter returns true for each narrowing filter and search q
     }),
     true
   );
+  assert.equal(
+    hasActiveBookingFilter({
+      ...DEFAULT_BOOKING_FILTERS,
+      confirmationStatus: 'awaiting_guest',
+    }),
+    true
+  );
   assert.equal(hasActiveBookingFilter(DEFAULT_BOOKING_FILTERS, 'Ahmed'), true);
 });
 
@@ -120,6 +127,7 @@ function makeSortBooking(
     final_amount_medium: 'Cash',
     extra_expense: 0,
     extra_expense_description: null,
+    security_deposit: 500,
     status: 'confirmed',
     day_type_id: 'dt-1',
     day_type_manual: false,
@@ -132,6 +140,7 @@ function makeSortBooking(
     payments: [],
     total_paid: 0,
     pending_balance: customerAmount,
+    confirmation: null,
   };
 }
 
